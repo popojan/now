@@ -307,9 +307,9 @@ function hints(r, on) {
 	}
 	if (cfg.labels === "all" || (cfg.labels === "lit" && on)) {
 		const text = String(r.wt), tw = render.getTextWidth(text, labelFont);
-		// top left; narrow cells centre it across, the unit cell both ways
-		const x = r.w < 30 ? r.x + ((r.w - tw) >> 1) : r.x + 4;
-		const y = r.w < 30 && r.h < 30 ? r.y + ((r.h - labelFont.height) >> 1) - 1 : r.y + 1;
+		// centred in the cell's top-left unit square (from 1 px in when wider than a unit)
+		const x = r.x + Math.max(1, (geo.u - tw) >> 1);
+		const y = r.y + ((geo.u - labelFont.height) >> 1) - 1;
 		render.drawText(text, labelFont, isLight(c) ? black : white, x, y);
 	}
 }
