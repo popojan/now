@@ -11,9 +11,11 @@ faces follow `web/custom.html` (`bits=`, `mod=`).
   1, 2, 4, 6, 9, 12, 20, 30, 36 (S = 120, 10 × 12). The phone tiles and colours it for the
   display (`src/pkjs/face.js`, copied from `custom.html`); the watch draws square units with
   black margins
-- `mod`, a divisor of S: seconds per cycle. By default a full face is one minute when S is a
-  multiple of 60 (S = 120: second s lights 2s), otherwise S seconds. `mod=120` on the
-  120 face uses every sum, in a 2-minute cycle
+- `speed`, 1 or 2 states per second (2 wakes the watch twice a second, so it costs battery), and
+  `mod`, a divisor of S: states per cycle. By default a full face is one minute when S is a
+  multiple of 60 × speed, otherwise one cycle of S states. On the 120 face: speed 1 lights 2s at
+  second s; speed 2 uses every sum, half a second each; speed 1 with `mod=120` uses every sum
+  in a 2-minute cycle
 - flick the wrist to cycle seconds → minutes in the hour → hours (PebbleOS gives watchfaces
   no touch or buttons);
   the last two show local time (phone timezone, DST included), like the Wallpaper Engine version
@@ -61,7 +63,8 @@ On Android, `pebble install --adb` does this over USB.
 - XS on Pebble ships without BigInt (`Error: dead strip`). The core uses its own signed big
   integers (base-10^7 limbs); dividing cycle * P + N by each digit's radix in turn gives the
   digits of k mod period directly. P is limited to ~9·10^14, `offset` is not.
-- The XS heap holds only about 1500 slots: the face tables are typed arrays.
+- The XS heap is small (`src/c/mdbl.c`: 32 KB of slots, 24 KB of chunks): the face tables are
+  typed arrays.
 - pkjs is bundled by webpack 1 (acorn 3): ES6 at most, no `**`, `??` or object spread.
 - The default XS heaps are too small (`memory full`); `src/c/mdbl.c` passes a
   `ModdableCreationRecord`. Its stack, slot and chunk must all be non-zero

@@ -160,7 +160,8 @@ const engine = face => {
 	const ordering = buildOrdering(face), S = face.W * face.H;
 	return { face, S, ordering, radix: { [S]: buildRadix(ordering) } };
 };
-const defaultMod = S => S % 60 === 0 ? 60 : S; // a full face is one minute when it can be
+// a full face is one minute when it can be: S a multiple of the states per minute
+const defaultMod = (S, speed = 1) => S % (60 * speed) === 0 ? 60 * speed : S;
 
 // Display modes as on the web: [tick numerator, denominator (s), states per cycle]: seconds
 // (mod per cycle), minutes as the elapsed share of the hour (steps of 1 h / S), and the hour panel: "12" a 12-hour dial (lit area =
@@ -168,7 +169,7 @@ const defaultMod = S => S % 60 === 0 ? 60 : S; // a full face is one minute when
 // "auto" follows the watch's 12/24h setting.
 const hourPanel = (cfg, hour12) => cfg.hours === "auto" ? (hour12 ? "12" : "day") : cfg.hours;
 function modeParams(S, cfg, mode, hour12) {
-	if (mode === 0) return [1, 1, cfg.mod || defaultMod(S)];
+	if (mode === 0) return [1, cfg.speed, cfg.mod || defaultMod(S, cfg.speed)]; // speed states per second
 	if (mode === 1) return [3600, S, S];
 	const h = hourPanel(cfg, hour12);
 	return h === "24" ? [3600, 1, 24] : [h === "day" ? 86400 : 43200, S, S];
@@ -233,7 +234,7 @@ function parseFace(text) {
 	return { W, H, cells, colors: colors.split("").map(Number) };
 }
 
-const DEFAULTS = { origin: "1970-01-01T00:00:00Z", P: "1", N: "0", offset: "0", hours: "auto", mono: "0", lit: "ff0000", unlit: "ffffff", line: "000000", labels: "lit", grid: "0", face: "", mod: "" };
+const DEFAULTS = { origin: "1970-01-01T00:00:00Z", P: "1", N: "0", offset: "0", hours: "auto", mono: "0", lit: "ff0000", unlit: "ffffff", line: "000000", labels: "lit", grid: "0", face: "", mod: "", speed: "1" };
 const P_MAX = 900719925474099; // keeps strMod(N, P) exact
 
 // String settings -> config with the face engine; throws on invalid input.
@@ -249,6 +250,7 @@ function parseConfig(s) {
 	const mod = s.mod ? Number(s.mod) : 0;
 	if (s.mod && !(/^\d+$/.test(s.mod) && mod >= 1 && eng.S % mod === 0)) throw new Error("mod must divide " + eng.S);
 	if (!["off", "lit", "all"].includes(s.labels || "lit")) throw new Error("labels must be off, lit or all");
+	if (!["1", "2"].includes(s.speed || "1")) throw new Error("speed must be 1 or 2");
 	const rgb = hex => {
 		if (!/^[0-9a-fA-F]{6}$/.test(hex)) throw new Error("colours are rrggbb");
 		return [0, 2, 4].map(i => parseInt(hex.slice(i, i + 2), 16));
@@ -258,13 +260,13 @@ function parseConfig(s) {
 		hours: s.hours, mono: s.mono === "1", // mono: every cell lit / unlit in one colour
 		lit: rgb(s.lit || DEFAULTS.lit), unlit: rgb(s.unlit || DEFAULTS.unlit), line: rgb(s.line || DEFAULTS.line),
 		labels: s.labels || DEFAULTS.labels, grid: s.grid === "1", // hints: cell weights, unit grid
-		mod, eng
+		mod, eng, speed: Number(s.speed || "1")
 	};
 }
 // --- end core ---
 
-const KEYS = ["ORIGIN", "P", "N", "OFFSET", "HOURS", "MONO", "FACE", "MOD", "LIT", "UNLIT", "LABELS", "GRID", "LINE"];
-const NAMES = { ORIGIN: "origin", P: "P", N: "N", OFFSET: "offset", HOURS: "hours", MONO: "mono", LIT: "lit", UNLIT: "unlit", FACE: "face", MOD: "mod", LABELS: "labels", GRID: "grid", LINE: "line" };
+const KEYS = ["ORIGIN", "P", "N", "OFFSET", "HOURS", "MONO", "FACE", "MOD", "LIT", "UNLIT", "LABELS", "GRID", "LINE", "SPEED"];
+const NAMES = { ORIGIN: "origin", P: "P", N: "N", OFFSET: "offset", HOURS: "hours", MONO: "mono", LIT: "lit", UNLIT: "unlit", FACE: "face", MOD: "mod", LABELS: "labels", GRID: "grid", LINE: "line", SPEED: "speed" };
 
 function loadSettings() {
 	try {
@@ -363,10 +365,15 @@ function draw(date) {
 }
 
 // Seconds mode needs secondchange, and so do minutes when S > 60 (sub-minute steps);
-// otherwise once a minute is enough (saves battery).
-const onTime = e => draw(e.date);
+// otherwise once a minute is enough (saves battery). At speed 2 a timer adds the half second.
+let half = 0;
+const onTime = e => {
+	draw(e.date);
+	if (mode === 0 && cfg.speed === 2) half = setTimeout(() => draw(new Date), 500);
+};
 let timeEvent = null;
 function setMode(m) {
+	clearTimeout(half);
 	mode = m;
 	digitsK = "";
 	lastMask = -1;

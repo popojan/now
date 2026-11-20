@@ -3,7 +3,7 @@
 var faceText = require("./face").faceText;
 
 var DEFAULTS = { origin: "1970-01-01T00:00:00Z", P: "1", N: "0", offset: "0", hours: "auto", mono: "0",
-	lit: "ff0000", unlit: "ffffff", line: "000000", labels: "lit", grid: "0", bits: "", mod: "" };
+	speed: "1", lit: "ff0000", unlit: "ffffff", line: "000000", labels: "lit", grid: "0", bits: "", mod: "" };
 // How the panel shows the 64 colours (index r*16 + g*4 + b, 2 bits each), from pebble-tool's
 // screenshot colour correction (MIT)
 var PANEL = "000000001e410043870068ca2b4a2c27514f16638d007dce5e98605c9b7257a5a24cb4db8ee3918ee69e8aebc084f5f14a161b48274840488a2f6bcc564e365454544f67904180d0759a64759d7671a6a469b5dd9ee5949de7a09becc295f6f299353f983e5a9556948f74d29d5b4d9d60649a70999587d5afa072aea382abababa7bae2c9e89dc9eaa7c7f0c8c3f9f7e35462e25874e16aa3de83dce66e6be6727ce37fa7e194dff1aa86f1ad93efb5b8ecc3ebffeeabfff1b5fff6d3ffffff";
@@ -54,7 +54,7 @@ function pageScript() {
 		return c.slice(0, S);
 	}
 	function check() {
-		var ws = weights(), S = 0, reach = 0, e = "";
+		var ws = weights(), S = 0, reach = 0, e = "", sp = Number(v("speed")) || 1;
 		ws.forEach(function (w) { S += w; });
 		if (ws.some(function (w) { return !(w >= 1 && w % 1 === 0); })) e = "weights must be positive integers";
 		else if (ws.length > 12) e = "at most 12 cells";
@@ -66,7 +66,7 @@ function pageScript() {
 		var divs = [];
 		if (!e) for (var d = 1; d <= S; d++) if (S % d === 0) divs.push(d);
 		document.getElementById("S").textContent = e ? "" : "S = " + S + "; mod divides S: " + divs.join(", ") +
-			" (empty: " + (S % 60 ? S : 60) + ")";
+			" (empty: " + (S % (60 * sp) ? S : 60 * sp) + ")";
 		var primes = {};
 		if (!e) counts(ws, S).forEach(function (m) {
 			for (var p = 2; m > 1; p++) while (m % p === 0) { primes[p] = 1; m /= p; }
@@ -112,10 +112,11 @@ function pageScript() {
 	};
 	document.getElementById("bits").oninput = check;
 	document.getElementById("mod").oninput = check;
+	document.getElementById("speed").onchange = check;
 	check();
 	document.getElementById("save").onclick = function () {
 		var s = { origin: v("origin"), offset: v("offset"), P: v("P"), N: v("N"), hours: v("hours"),
-			mono: v("mono"), lit: v("lit"), unlit: v("unlit"), line: v("line"), labels: v("labels"), grid: v("grid"), bits: v("bits").replace(/\s+/g, ""), mod: v("mod") }, e = check();
+			mono: v("mono"), lit: v("lit"), unlit: v("unlit"), line: v("line"), labels: v("labels"), grid: v("grid"), bits: v("bits").replace(/\s+/g, ""), mod: v("mod"), speed: v("speed") }, e = check();
 		if (e) {}
 		else if (isNaN(Date.parse(s.origin))) e = "origin is not a valid date";
 		else if (!/^-?\d+$/.test(s.offset)) e = "offset must be an integer";
@@ -159,7 +160,10 @@ function page(s) {
 		option("-", "Own weights…", known ? "" : "-") + '</select>' +
 		'<label>cell weights</label><input id="bits" value="' + esc(s.bits) + '" placeholder="1,2,4,6,12,15,20">' +
 		'<small>complete: every sum 0..S is a subset; tiled to fit the display</small>' +
-		'<label>mod (seconds per cycle)</label><input id="mod" inputmode="numeric" value="' + esc(s.mod) + '">' +
+		'<label>speed</label><select id="speed" ' + sel + '>' +
+		option("1", "1 state per second", s.speed) +
+		option("2", "2 states per second (uses more battery)", s.speed) + '</select>' +
+		'<label>mod (states per cycle)</label><input id="mod" inputmode="numeric" value="' + esc(s.mod) + '">' +
 		'<small id="S"></small>' +
 		'<label>origin</label><input id="origin" value="' + esc(s.origin) + '">' +
 		'<small>ISO 8601, e.g. 2023-05-17T08:13:00Z</small>' +
@@ -207,7 +211,7 @@ function send(s) {
 	}
 	Pebble.sendAppMessage({ ORIGIN: s.origin, P: s.P, N: s.N, OFFSET: s.offset, HOURS: s.hours || "auto",
 		MONO: s.mono || "0", LIT: s.lit || DEFAULTS.lit, UNLIT: s.unlit || DEFAULTS.unlit, LINE: s.line || DEFAULTS.line,
-		LABELS: s.labels || DEFAULTS.labels, GRID: s.grid || DEFAULTS.grid, FACE: face, MOD: s.mod || "" },
+		LABELS: s.labels || DEFAULTS.labels, GRID: s.grid || DEFAULTS.grid, FACE: face, MOD: s.mod || "", SPEED: s.speed || DEFAULTS.speed },
 		function () { console.log("settings sent: face " + (face || "default")); },
 		function (e) { console.log("settings send failed: " + JSON.stringify(e)); });
 }

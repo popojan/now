@@ -49,14 +49,14 @@ for (const [bits, shape] of faces) {
 		const s = {
 			origin: origins[i % 3], P: String([1, 7, 49, 1000003, 11 * 13 * 17][i % 5]), N: digits(12),
 			offset: [ "0", "5", "-3", "88000000000", digits(20)][(i >> 1) % 5],
-			hours: ["auto", "12", "day", "24"][i % 4], mono: "0", face: text, mod: i % 4 ? String(divisors[i % divisors.length]) : ""
+			hours: ["auto", "12", "day", "24"][i % 4], mono: "0", face: text, mod: i % 4 ? String(divisors[i % divisors.length]) : "", speed: (i >> 3) % 2 ? "2" : "1"
 		};
 		const cfg = W.parseConfig(s);
 		const P = BigInt(s.P);
 		const ctx = { S, ordering, radix, originMs: Date.parse(s.origin), offsetYears: BigInt(s.offset), P, N: BigInt(s.N) % P };
-		const mod = BigInt(s.mod || (S % 60 === 0 ? 60 : S));
+		const sp = BigInt(s.speed), mod = BigInt(s.mod || (S % (60 * Number(sp)) === 0 ? 60 * Number(sp) : S));
 		const hour12 = (i >> 2) % 2 === 0, panel = s.hours === "auto" ? (hour12 ? "12" : "day") : s.hours;
-		const modes = [[1n, 1n, mod], [3600n, BigInt(S), BigInt(S)], panel === "24" ? [3600n, 1n, 24n] : [panel === "day" ? 86400n : 43200n, BigInt(S), BigInt(S)]];
+		const modes = [[1n, sp, mod], [3600n, BigInt(S), BigInt(S)], panel === "24" ? [3600n, 1n, 24n] : [panel === "day" ? 86400n : 43200n, BigInt(S), BigInt(S)]];
 		const base = Date.parse("2026-11-20T12:00:00Z") + (rnd() - 0.5) * 4e11;
 		for (let mode = 0; mode < 3; mode++) for (let d = 0; d < 3; d++) {
 			const now = Math.floor(base + d * 37000);
@@ -81,6 +81,7 @@ assert.throws(() => W.parseConfig({ ...ok, mod: "7" }), /divide/);
 assert.throws(() => W.parseConfig({ ...ok, hours: "13" }), /hours/);
 assert.throws(() => W.parseConfig({ ...ok, labels: "some" }), /labels/);
 assert.strictEqual(W.parseConfig({ ...ok, grid: "1" }).grid, true);
+assert.throws(() => W.parseConfig({ ...ok, speed: "3" }), /speed/);
 assert.deepStrictEqual(W.parseConfig({ ...ok, line: "aaaaaa" }).line, [170, 170, 170]);
 assert.deepStrictEqual(W.parseConfig(ok).line, [0, 0, 0]);
 assert.throws(() => W.parseConfig({ ...ok, face: "2x2;2.0.0.2.1,2.0.1.2.1;00" }), /complete/);

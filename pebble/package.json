@@ -33,7 +33,8 @@
       "UNLIT",
       "LABELS",
       "GRID",
-      "LINE"
+      "LINE",
+      "SPEED"
     ],
     "resources": {
       "media": []
