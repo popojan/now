@@ -28,12 +28,15 @@ faces follow `web/custom.html` (`bits=`, `mod=`).
 - reading hints for newcomers, set separately: numbers (the cell weights) on lit cells (default),
   on all cells or off, and a faint unit grid that shows each weight as a count of squares. Add up
   the lit numbers: that's the second (on the 120 face, twice the second)
+- `readout`, off by default as a spoiler: the time as HH:MM (the watch's 12/24h style) in a blocky
+  3×5 pixel font at the grid's top left, black on light cells and white on dark ones, so it inverts
+  where it crosses a lit cell. The seconds are the face itself
 - the `mono` setting draws every cell in one of two colours, lit and unlit, picked from the
   64 the watch shows (previewed as the panel renders them), plus the line colour (the margins
   outside the grid stay black). Lines in a cell colour merge those cells: same as unlit leaves only
   the lit shapes. Presets fill the three pickers, which stay editable: red on white (like `mono=1`
   on the web, the default), white on Mondrian black, ink on paper, silhouette, blueprint
-- `face`, `mod`, `origin`, `offset`, `P`, `N`, `hours`, `mono`, `lit`, `unlit`, `line`, `labels` and `grid` are set from the phone, see [Settings](#settings)
+- `face`, `mod`, `origin`, `offset`, `P`, `N`, `hours`, `mono`, `lit`, `unlit`, `line`, `labels`, `grid` and `readout` are set from the phone, see [Settings](#settings)
 
 ## Settings
 

@@ -234,7 +234,7 @@ function parseFace(text) {
 	return { W, H, cells, colors: colors.split("").map(Number) };
 }
 
-const DEFAULTS = { origin: "1970-01-01T00:00:00Z", P: "1", N: "0", offset: "0", hours: "auto", mono: "0", lit: "ff0000", unlit: "ffffff", line: "000000", labels: "lit", grid: "0", face: "", mod: "", speed: "1" };
+const DEFAULTS = { origin: "1970-01-01T00:00:00Z", P: "1", N: "0", offset: "0", hours: "auto", mono: "0", lit: "ff0000", unlit: "ffffff", line: "000000", labels: "lit", grid: "0", face: "", mod: "", speed: "1", readout: "0" };
 const P_MAX = 900719925474099; // keeps strMod(N, P) exact
 
 // String settings -> config with the face engine; throws on invalid input.
@@ -251,6 +251,7 @@ function parseConfig(s) {
 	if (s.mod && !(/^\d+$/.test(s.mod) && mod >= 1 && eng.S % mod === 0)) throw new Error("mod must divide " + eng.S);
 	if (!["off", "lit", "all"].includes(s.labels || "lit")) throw new Error("labels must be off, lit or all");
 	if (!["1", "2"].includes(s.speed || "1")) throw new Error("speed must be 1 or 2");
+	if (!["0", "1"].includes(s.readout || "0")) throw new Error("readout must be 0 or 1");
 	const rgb = hex => {
 		if (!/^[0-9a-fA-F]{6}$/.test(hex)) throw new Error("colours are rrggbb");
 		return [0, 2, 4].map(i => parseInt(hex.slice(i, i + 2), 16));
@@ -260,13 +261,13 @@ function parseConfig(s) {
 		hours: s.hours, mono: s.mono === "1", // mono: every cell lit / unlit in one colour
 		lit: rgb(s.lit || DEFAULTS.lit), unlit: rgb(s.unlit || DEFAULTS.unlit), line: rgb(s.line || DEFAULTS.line),
 		labels: s.labels || DEFAULTS.labels, grid: s.grid === "1", // hints: cell weights, unit grid
-		mod, eng, speed: Number(s.speed || "1")
+		mod, eng, speed: Number(s.speed || "1"), readout: s.readout === "1" // the time in digits, a spoiler
 	};
 }
 // --- end core ---
 
-const KEYS = ["ORIGIN", "P", "N", "OFFSET", "HOURS", "MONO", "FACE", "MOD", "LIT", "UNLIT", "LABELS", "GRID", "LINE", "SPEED"];
-const NAMES = { ORIGIN: "origin", P: "P", N: "N", OFFSET: "offset", HOURS: "hours", MONO: "mono", LIT: "lit", UNLIT: "unlit", FACE: "face", MOD: "mod", LABELS: "labels", GRID: "grid", LINE: "line", SPEED: "speed" };
+const KEYS = ["ORIGIN", "P", "N", "OFFSET", "HOURS", "MONO", "FACE", "MOD", "LIT", "UNLIT", "LABELS", "GRID", "LINE", "SPEED", "READOUT"];
+const NAMES = { ORIGIN: "origin", P: "P", N: "N", OFFSET: "offset", HOURS: "hours", MONO: "mono", LIT: "lit", UNLIT: "unlit", FACE: "face", MOD: "mod", LABELS: "labels", GRID: "grid", LINE: "line", SPEED: "speed", READOUT: "readout" };
 
 function loadSettings() {
 	try {
@@ -298,7 +299,8 @@ const cellRGB = (r, on) => cfg.mono ? (on ? cfg.lit : cfg.unlit) : on ? RGB[r.pi
 const isLight = c => c[0] + c[1] + c[2] > 382;
 // one Pebble colour step from the fill: bright channels darker, a dark grey to black
 const faint = c => render.makeColor(...(c.every(v => v <= 85) ? BLACK : c.map(v => v === 255 ? 170 : v)));
-function hints(r, on) {
+const overlaps = (a, b) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+function hints(r, on, box) {
 	const c = cellRGB(r, on);
 	if (cfg.grid) {
 		const color = faint(c), step = geo.u + geo.g, at = (geo.g >> 1) - geo.g;
@@ -310,9 +312,55 @@ function hints(r, on) {
 		// centred in the cell's top-left unit square (from 1 px in when wider than a unit)
 		const x = r.x + Math.max(1, (geo.u - tw) >> 1);
 		const y = r.y + ((geo.u - labelFont.height) >> 1) - 1;
+		if (box && overlaps(box, { x, y, w: tw, h: labelFont.height })) return; // under the readout
 		render.drawText(text, labelFont, isLight(c) ? black : white, x, y);
 	}
 }
+// Readout in a 3x5 pixel font, rows top to bottom, 3 bits each (MSB left); ":" is one column.
+const GLYPHS = [0o75557, 0o62227, 0o71747, 0o71717, 0o55711, 0o74717, 0o74757, 0o71111, 0o75757, 0o75717];
+// runs of lit pixels in p units as [x, y, w], one row run each
+function glyphRuns(text) {
+	const runs = [];
+	let x = 0;
+	for (const ch of text) {
+		if (ch === ":") { runs.push([x, 1, 1], [x, 3, 1]); x += 2; continue; }
+		const g = GLYPHS[ch.charCodeAt(0) - 48];
+		for (let row = 0; row < 5; row++) {
+			const bits = g >> (3 * (4 - row)) & 7;
+			for (let c = 0; c < 3; c++) {
+				if (!(bits >> (2 - c) & 1)) continue;
+				let w = 1;
+				while (c + w < 3 && bits >> (2 - c - w) & 1) w++;
+				runs.push([x + c, row, w]);
+				c += w - 1;
+			}
+		}
+		x += 4;
+	}
+	return { runs, w: x - 1 };
+}
+const pad2 = n => (n < 10 ? "0" : "") + n;
+// hours and minutes; the seconds are the face itself
+function readoutText(date) {
+	const h = watch.hour12 ? (date.getHours() + 11) % 12 + 1 : date.getHours();
+	return pad2(h) + ":" + pad2(date.getMinutes());
+}
+// Cut to each cell, black on light fills and white on dark: it inverts where it crosses a lit cell.
+// (Intersected here: Poco's clip pop on Pebble doesn't restore the clip after a frame-buffer begin.)
+function drawReadout({ runs }, box, mask) {
+	const { rx, ry, p } = geo;
+	for (let i = 0; i < geo.rects.length; i++) {
+		const r = geo.rects[i];
+		if (!overlaps(box, r)) continue;
+		const color = isLight(cellRGB(r, mask & (1 << i))) ? black : white;
+		for (const [x, y, n] of runs) {
+			const x0 = Math.max(r.x, rx + x * p), x1 = Math.min(r.x + r.w, rx + (x + n) * p);
+			const y0 = Math.max(r.y, ry + y * p), y1 = Math.min(r.y + r.h, ry + (y + 1) * p);
+			if (x0 < x1 && y0 < y1) render.fillRectangle(color, x0, y0, x1 - x0, y1 - y0);
+		}
+	}
+}
+
 // mono: lit, unlit and line colours; the margins outside the grid stay black like the bezel
 const monoColors = () => [cfg.lit, cfg.unlit, cfg.line].map(c => render.makeColor(...c));
 
@@ -331,11 +379,17 @@ function layout(face) {
 		x: GX + g + c * (u + g), y: GY + g + r * (u + g),
 		w: cs * u + (cs - 1) * g, h: rs * u + (rs - 1) * g
 	}));
-	return { GX, GY, GW, GH, rects, u, g };
+	// readout: "00:00" about half the grid wide; on the round display moved in along the
+	// diagonal until its corners are on screen
+	const tw = glyphRuns("00:00").w, p = Math.max(2, Math.floor(GW / 2 / tw));
+	let rx = GX + g + p, ry = GY + g + p;
+	const on = (x, y) => (2 * x - W) * (2 * x - W) + (2 * y - H) * (2 * y - H) <= (W - 2) * (W - 2);
+	if (ROUND) while (!(on(rx, ry) && on(rx + tw * p, ry) && on(rx, ry + 5 * p))) { rx++; ry++; }
+	return { GX, GY, GW, GH, rects, u, g, p, rx, ry };
 }
 let geo = layout(cfg.eng.face), [monoLit, monoUnlit, monoLine] = monoColors();
 
-let digits = null, digitsK = "", lastMask = -1, full = true, mode = 0;
+let digits = null, digitsK = "", lastMask = -1, lastText = "", full = true, mode = 0;
 
 function draw(date) {
 	const st = clockState(cfg.eng, date.getTime(), cfg, mode, date, watch.hour12);
@@ -343,9 +397,10 @@ function draw(date) {
 		digits = cycleDigits(cfg.eng, st, cfg);
 		digitsK = st.key;
 	}
-	const mask = shownMask(cfg.eng, st, digits);
-	if (!full && mask === lastMask) return;
-	const { GX, GY, GW, GH, rects } = geo;
+	const mask = shownMask(cfg.eng, st, digits), text = cfg.readout ? readoutText(date) : "";
+	if (!full && mask === lastMask && text === lastText) return;
+	const { GX, GY, GW, GH, rects } = geo, glyphs = text && glyphRuns(text);
+	const box = glyphs && { x: geo.rx, y: geo.ry, w: glyphs.w * geo.p, h: 5 * geo.p };
 	if (full) {
 		render.begin();
 		render.fillRectangle(bg, 0, 0, W, H);
@@ -358,10 +413,12 @@ function draw(date) {
 		const r = rects[i];
 		const on = mask & (1 << i);
 		render.fillRectangle(cfg.mono ? (on ? monoLit : monoUnlit) : on ? r.color : white, r.x, r.y, r.w, r.h);
-		hints(r, on);
+		hints(r, on, box);
 	}
+	if (glyphs) drawReadout(glyphs, box, mask);
 	render.end();
 	lastMask = mask;
+	lastText = text;
 }
 
 // Seconds mode needs secondchange, and so do minutes when S > 60 (sub-minute steps);

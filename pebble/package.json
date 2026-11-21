@@ -34,7 +34,8 @@
       "LABELS",
       "GRID",
       "LINE",
-      "SPEED"
+      "SPEED",
+      "READOUT"
     ],
     "resources": {
       "media": []
