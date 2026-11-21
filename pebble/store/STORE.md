@@ -15,6 +15,11 @@ and `pebble publish` 5.2, as of 2026-11-20.
       covers the bottom of the screen. Alloy fires `watch.addEventListener("resize", …)` when it
       opens or closes; the face would shrink or shift the grid then. Not handled yet.
 - [ ] **Branch.** Merge `faces` into `main` and publish from `main`.
+- [ ] **Default settings.** What a fresh install shows. Now: classic face, Mondrian colours,
+      numbers on lit cells, no grid, time readout off, 1 state per second.
+- [ ] **Screenshot order.** `--screenshots store/screenshots/*.png` uploads them in name order, so
+      the number after the platform sets it.
+- [ ] **Banner.** Optional; leaning towards none.
 - [ ] **Version.** `package.json` says 1.0.0. Every release needs a new version (numbers and dots,
       each part at most 255). Keep the `uuid` forever: it ties releases to the listing.
 
@@ -94,6 +99,8 @@ Description:
 >   any complete set to fit your display.
 > • Colours: Mondrian, or mono with your own lit, unlit and line colours. Presets include ink on
 >   paper, silhouette and blueprint.
+> • Time readout, off by default: hours and minutes in blocky digits at the top left, inverted
+>   where they cross a lit cell. A spoiler while you learn; the seconds stay with the face.
 > • Hour panel, cycle length, and the clock's signature (origin, P, N) for the curious.
 >
 > The same clock runs in the browser at hraj.si/now and as a Wallpaper Engine wallpaper.
@@ -111,4 +118,4 @@ More faces to try under "Own weights…" (for the description or the GitHub READ
 Release notes, 1.0.0:
 
 > First release: classic 6×10 and 120-square faces, any complete set of weights, reading hints,
-> mono colours with presets, hour panel following the watch's 12/24h setting.
+> an optional time readout, mono colours with presets, hour panel following the watch's 12/24h setting.
