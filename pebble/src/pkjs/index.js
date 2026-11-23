@@ -190,6 +190,19 @@ function page(s) {
 		'<select id="readout" style="width:100%;font-size:16px;padding:8px;margin-top:6px">' +
 		option("0", "No digits", s.readout) +
 		option("1", "Spoiler: the time in digits, top left", s.readout) + '</select>' +
+		'<select id="hands" style="width:100%;font-size:16px;padding:8px;margin-top:6px">' +
+		option("off", "No hands", s.hands) +
+		option("edge", "Marks at the edge, where the hands would point", s.hands) + '</select>' +
+		'<div id="handsopts">' +
+		'<select id="ticks" style="width:100%;font-size:16px;padding:8px;margin-top:6px">' +
+		option("hours", "Ticks at the hours", s.ticks) +
+		option("minutes", "Ticks at the hours and minutes", s.ticks) + '</select>' +
+		'<select id="seconds" style="width:100%;font-size:16px;padding:8px;margin-top:6px">' +
+		option("1", "Second mark", s.seconds) +
+		option("0", "No second mark", s.seconds) + '</select>' +
+		colorRow("hourcol", "hour mark", s.hourcol) + colorRow("mincol", "minute mark", s.mincol) +
+		colorRow("seccol", "second mark", s.seccol) + colorRow("tickcol", "ticks", s.tickcol) +
+		'<small>the marks sit in the black band around the grid; ticks show where the hours are</small></div>' +
 		'<small>Add up the numbers on the coloured cells: that is the second, out of 60. ' +
 		'On a 120 face it is twice the second. Minutes and hours show the elapsed share of the hour ' +
 		'and of 12 or 24 hours. Turn the hints off once you can read it.</small>' +
@@ -215,19 +228,6 @@ function page(s) {
 		option("12", "12-hour dial: lit area = share of 12 h", s.hours) +
 		option("day", "24-hour dial: lit area = share of the day", s.hours) +
 		option("24", "24 hours: hour as a sum of weights", s.hours) + '</select>' +
-		'<label>hands</label><select id="hands" ' + sel + '>' +
-		option("off", "No hands", s.hands) +
-		option("edge", "Marks at the edge, where the hands would point", s.hands) + '</select>' +
-		'<div id="handsopts">' +
-		'<select id="ticks" style="width:100%;font-size:16px;padding:8px;margin-top:6px">' +
-		option("hours", "Ticks at the hours", s.ticks) +
-		option("minutes", "Ticks at the hours and minutes", s.ticks) + '</select>' +
-		'<select id="seconds" style="width:100%;font-size:16px;padding:8px;margin-top:6px">' +
-		option("1", "Second mark", s.seconds) +
-		option("0", "No second mark", s.seconds) + '</select>' +
-		colorRow("hourcol", "hour mark", s.hourcol) + colorRow("mincol", "minute mark", s.mincol) +
-		colorRow("seccol", "second mark", s.seccol) + colorRow("tickcol", "ticks", s.tickcol) +
-		'<small>the marks sit in the black band around the grid; ticks show where the hours are</small></div>' +
 		'<label>colours</label><select id="mono" ' + sel + '>' +
 		option("0", "Mondrian: yellow, red, blue, grey", s.mono) +
 		option("1", "Mono: two colours below", s.mono) + '</select>' +
