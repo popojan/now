@@ -31,12 +31,19 @@ faces follow `web/custom.html` (`bits=`, `mod=`).
 - `readout`, off by default as a spoiler: the time as HH:MM (the watch's 12/24h style) in a blocky
   3×5 pixel font at the grid's top left, black on light cells and white on dark ones, so it inverts
   where it crosses a lit cell. The seconds are the face itself
+- `hands`, off by default: `edge` shows the hour (yellow), minute (white) and, with `seconds`,
+  second (red) as marks in the black band around the grid, where the hands would point from the
+  grid's centre (no diagonals cross the grid). The angle ignores the dial's shape (6° a minute), so
+  on a rectangle the marks and ticks spread towards the corners. `ticks` puts them at the `hours`
+  or also at the `minutes`. The colours (`hourcol`, `mincol`, `seccol`, `tickcol`) are among the 64
+  the watch shows. The second mark redraws only the grid and the two places it moves between
 - the `mono` setting draws every cell in one of two colours, lit and unlit, picked from the
   64 the watch shows (previewed as the panel renders them), plus the line colour (the margins
   outside the grid stay black). Lines in a cell colour merge those cells: same as unlit leaves only
-  the lit shapes. Presets fill the three pickers, which stay editable: red on white (like `mono=1`
+  the lit shapes. Presets fill the three colours, which stay editable: red on white (like `mono=1`
   on the web, the default), white on Mondrian black, ink on paper, silhouette, blueprint
-- `face`, `mod`, `origin`, `offset`, `P`, `N`, `hours`, `mono`, `lit`, `unlit`, `line`, `labels`, `grid` and `readout` are set from the phone, see [Settings](#settings)
+- `face`, `mod`, `origin`, `offset`, `P`, `N`, `hours`, `mono`, `lit`, `unlit`, `line`, `labels`, `grid`, `readout`,
+  `hands`, `ticks`, `seconds` and the mark colours are set from the phone, see [Settings](#settings)
 
 ## Settings
 
@@ -44,8 +51,8 @@ Open the watchface's settings in the Pebble phone app. The form (`src/pkjs/index
 cell weights (a preset or your own, at most 12 cells summing to at most 420) and `mod`, and lists
 the divisors of S and the primes P should avoid. It sends the tiled face, `mod`, `origin`
 (ISO 8601), `offset` (years), `P` and `N` (as on hraj.si/now: N ≥ P is taken mod P), the hour
-panel (`auto`, `12`, `day` or `24`) and the colours (Mondrian, or mono with its lit and unlit colour) to the watch, which keeps them
-across restarts. In the emulator, `pebble emu-app-config
+panel (`auto`, `12`, `day` or `24`), the hands and the colours (Mondrian, or mono with its lit and unlit colour) to the watch,
+which keeps them across restarts. Each colour is a row with its swatch; tapping it opens the 64-colour grid under it. In the emulator, `pebble emu-app-config
 --emulator emery` opens the same form in the browser.
 
 ## Build and run
@@ -84,5 +91,6 @@ test/run.sh
 
 Compares the core with `wallpaper/now/now.html` (all modes, several time zones and DST
 switches) and with `inverse/clock_inverse.py` on the default face, and with `web/custom.html`
-on others (every mode and divisor `mod`); checks that `src/pkjs/face.js` is still a verbatim
+on others (every mode and divisor `mod`); checks that the edge marks stay in the band on both
+displays; checks that `src/pkjs/face.js` is still a verbatim
 copy of `custom.html`'s tiling and colouring.

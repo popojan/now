@@ -3,7 +3,8 @@
 var faceText = require("./face").faceText;
 
 var DEFAULTS = { origin: "1970-01-01T00:00:00Z", P: "1", N: "0", offset: "0", hours: "auto", mono: "0",
-	speed: "1", lit: "ff0000", unlit: "ffffff", line: "000000", labels: "lit", grid: "0", readout: "0", bits: "", mod: "" };
+	speed: "1", lit: "ff0000", unlit: "ffffff", line: "000000", labels: "lit", grid: "0", readout: "0", bits: "", mod: "",
+	hands: "off", ticks: "hours", seconds: "1", hourcol: "ffff00", mincol: "ffffff", seccol: "ff0000", tickcol: "555555" };
 // How the panel shows the 64 colours (index r*16 + g*4 + b, 2 bits each), from pebble-tool's
 // screenshot colour correction (MIT)
 var PANEL = "000000001e410043870068ca2b4a2c27514f16638d007dce5e98605c9b7257a5a24cb4db8ee3918ee69e8aebc084f5f14a161b48274840488a2f6bcc564e365454544f67904180d0759a64759d7671a6a469b5dd9ee5949de7a09becc295f6f299353f983e5a9556948f74d29d5b4d9d60649a70999587d5afa072aea382abababa7bae2c9e89dc9eaa7c7f0c8c3f9f7e35462e25874e16aa3de83dce66e6be6727ce37fa7e194dff1aa86f1ad93efb5b8ecc3ebffeeabfff1b5fff6d3ffffff";
@@ -77,35 +78,59 @@ function pageScript() {
 		if (!e && mod && !(/^\d+$/.test(mod) && S % Number(mod) === 0)) e = "mod must divide " + S;
 		return e;
 	}
-	// 64-colour swatch grids for the mono colours, previewed as the panel shows them
-	var panel = document.body.getAttribute("data-panel");
+	// Colour rows: tapping one opens the 64-colour grid under it, previewed as the panel shows
+	// the colours; a pick closes it.
+	var panel = document.body.getAttribute("data-panel"), picker = document.getElementById("picker"), open = null;
 	function nominal(i) {
 		return [i >> 4, i >> 2 & 3, i & 3].map(function (c) { return ("0" + (c * 85).toString(16)).slice(-2); }).join("");
 	}
-	function grid(id) {
-		var box = document.getElementById(id + "-grid"), input = document.getElementById(id);
-		box.innerHTML = "";
-		for (var i = 0; i < 64; i++) (function (i) {
-			var b = document.createElement("button");
-			b.type = "button";
-			b.className = "sw" + (nominal(i) === input.value ? " on" : "");
-			b.style.background = "#" + panel.substr(6 * i, 6);
-			b.title = "#" + nominal(i);
-			b.onclick = function () { input.value = nominal(i); grid(id); };
-			box.appendChild(b);
-		})(i);
+	function shown(hex) {
+		var i = parseInt(hex.substr(0, 2), 16) / 85 << 4 | parseInt(hex.substr(2, 2), 16) / 85 << 2 | parseInt(hex.substr(4, 2), 16) / 85;
+		return "#" + panel.substr(6 * i, 6);
 	}
-	function grids() { grid("lit"); grid("unlit"); grid("line"); }
+	function rows() {
+		[].forEach.call(document.querySelectorAll(".crow"), function (b) {
+			var hex = document.getElementById(b.getAttribute("data-for")).value;
+			b.querySelector("i").style.background = shown(hex);
+			b.querySelector("code").textContent = "#" + hex;
+			b.className = "crow" + (b.getAttribute("data-for") === open ? " open" : "");
+		});
+	}
+	function pick(id) {
+		open = open === id ? null : id;
+		picker.hidden = !open;
+		if (open) {
+			var input = document.getElementById(open);
+			input.parentNode.insertBefore(picker, input.nextSibling);
+			picker.innerHTML = "";
+			for (var i = 0; i < 64; i++) (function (i) {
+				var b = document.createElement("button");
+				b.type = "button";
+				b.className = "sw" + (nominal(i) === input.value ? " on" : "");
+				b.style.background = "#" + panel.substr(6 * i, 6);
+				b.title = "#" + nominal(i);
+				b.onclick = function () { input.value = nominal(i); pick(open); };
+				picker.appendChild(b);
+			})(i);
+		}
+		rows();
+	}
+	[].forEach.call(document.querySelectorAll(".crow"), function (b) {
+		b.onclick = function () { pick(b.getAttribute("data-for")); };
+	});
 	[].forEach.call(document.querySelectorAll("[data-lit]"), function (b) {
 		b.onclick = function () {
 			document.getElementById("lit").value = b.getAttribute("data-lit");
 			document.getElementById("unlit").value = b.getAttribute("data-unlit");
 			document.getElementById("line").value = b.getAttribute("data-line");
 			document.getElementById("mono").value = "1";
-			grids();
+			rows();
 		};
 	});
-	grids();
+	rows();
+	var hands = document.getElementById("hands");
+	hands.onchange = function () { document.getElementById("handsopts").hidden = hands.value === "off"; };
+	hands.onchange();
 	document.getElementById("preset").onchange = function () {
 		if (this.value !== "-") document.getElementById("bits").value = this.value;
 		check();
@@ -116,7 +141,8 @@ function pageScript() {
 	check();
 	document.getElementById("save").onclick = function () {
 		var s = { origin: v("origin"), offset: v("offset"), P: v("P"), N: v("N"), hours: v("hours"),
-			mono: v("mono"), lit: v("lit"), unlit: v("unlit"), line: v("line"), labels: v("labels"), grid: v("grid"), readout: v("readout"), bits: v("bits").replace(/\s+/g, ""), mod: v("mod"), speed: v("speed") }, e = check();
+			mono: v("mono"), lit: v("lit"), unlit: v("unlit"), line: v("line"), labels: v("labels"), grid: v("grid"), readout: v("readout"), bits: v("bits").replace(/\s+/g, ""), mod: v("mod"), speed: v("speed"),
+			hands: v("hands"), ticks: v("ticks"), seconds: v("seconds"), hourcol: v("hourcol"), mincol: v("mincol"), seccol: v("seccol"), tickcol: v("tickcol") }, e = check();
 		if (e) {}
 		else if (isNaN(Date.parse(s.origin))) e = "origin is not a valid date";
 		else if (!/^-?\d+$/.test(s.offset)) e = "offset must be an integer";
@@ -127,6 +153,12 @@ function pageScript() {
 		var r = new URLSearchParams(location.search).get("return_to") || "pebblejs://close#";
 		location.href = r + encodeURIComponent(JSON.stringify(s));
 	};
+}
+
+// a colour as a row with its swatch; the grid opens under it on demand
+function colorRow(id, label, value) {
+	return '<button type="button" class="crow" data-for="' + id + '"><i></i><span>' + esc(label) + '</span><code></code></button>' +
+		'<input type="hidden" id="' + id + '" value="' + esc(value) + '">';
 }
 
 function page(s) {
@@ -140,7 +172,10 @@ function page(s) {
 		'input{width:100%;box-sizing:border-box;font-size:16px;padding:8px}' +
 		'small{color:#555;display:block}#err{color:#c00;margin-top:12px}' +
 		'button{margin-top:20px;width:100%;font-size:18px;padding:12px;border:0;background:#1e1e1e;color:#fff}' +
-		'.grid{display:grid;grid-template-columns:repeat(16,1fr);gap:2px;margin-top:4px}' +
+		'.grid{display:grid;grid-template-columns:repeat(16,1fr);gap:2px;margin:4px 0 8px}.grid[hidden]{display:none}' +
+		'.crow{display:flex;align-items:center;gap:10px;margin-top:6px;padding:8px 10px;font-size:16px;text-align:left;' +
+		'background:#fff;color:#1e1e1e;border:1px solid #bbb}.crow.open{border-color:#1e1e1e}' +
+		'.crow i{flex:none;width:24px;height:24px;border:1px solid #888}.crow code{margin-left:auto;color:#555}' +
 		'.grid button.sw{margin:0;padding:0;aspect-ratio:1;border:1px solid #888}' +
 		'.grid button.sw.on{outline:3px solid #1e1e1e;outline-offset:1px;position:relative}' +
 		'.presets button{margin-top:6px;font-size:15px;padding:8px;background:#555}' +
@@ -180,17 +215,29 @@ function page(s) {
 		option("12", "12-hour dial: lit area = share of 12 h", s.hours) +
 		option("day", "24-hour dial: lit area = share of the day", s.hours) +
 		option("24", "24 hours: hour as a sum of weights", s.hours) + '</select>' +
+		'<label>hands</label><select id="hands" ' + sel + '>' +
+		option("off", "No hands", s.hands) +
+		option("edge", "Marks at the edge, where the hands would point", s.hands) + '</select>' +
+		'<div id="handsopts">' +
+		'<select id="ticks" style="width:100%;font-size:16px;padding:8px;margin-top:6px">' +
+		option("hours", "Ticks at the hours", s.ticks) +
+		option("minutes", "Ticks at the hours and minutes", s.ticks) + '</select>' +
+		'<select id="seconds" style="width:100%;font-size:16px;padding:8px;margin-top:6px">' +
+		option("1", "Second mark", s.seconds) +
+		option("0", "No second mark", s.seconds) + '</select>' +
+		colorRow("hourcol", "hour mark", s.hourcol) + colorRow("mincol", "minute mark", s.mincol) +
+		colorRow("seccol", "second mark", s.seccol) + colorRow("tickcol", "ticks", s.tickcol) +
+		'<small>the marks sit in the black band around the grid; ticks show where the hours are</small></div>' +
 		'<label>colours</label><select id="mono" ' + sel + '>' +
 		option("0", "Mondrian: yellow, red, blue, grey", s.mono) +
 		option("1", "Mono: two colours below", s.mono) + '</select>' +
 		'<div class="presets">' + MONO_PRESETS.map(function (p) {
 			return '<button type="button" data-lit="' + p[0] + '" data-unlit="' + p[1] + '" data-line="' + p[2] + '">' + esc(p[3]) + '</button>';
 		}).join("") + '</div>' +
-		'<label>mono: lit cells</label><input type="hidden" id="lit" value="' + esc(s.lit) + '"><div class="grid" id="lit-grid"></div>' +
-		'<label>mono: unlit cells</label><input type="hidden" id="unlit" value="' + esc(s.unlit) + '"><div class="grid" id="unlit-grid"></div>' +
-		'<label>mono: lines</label><input type="hidden" id="line" value="' + esc(s.line) + '"><div class="grid" id="line-grid"></div>' +
-		'<small>lines in a cell colour merge those cells: same as unlit leaves only the lit shapes</small>' +
-		'<small>as the panel shows them</small>' +
+		colorRow("lit", "mono: lit cells", s.lit) + colorRow("unlit", "mono: unlit cells", s.unlit) + colorRow("line", "mono: lines", s.line) +
+		'<small>lines in a cell colour merge those cells: same as unlit leaves only the lit shapes. ' +
+		'Tap a colour to pick from the 64 the watch shows, previewed as the panel renders them.</small>' +
+		'<div class="grid" id="picker" hidden></div>' +
 		'<div id="err"></div><button id="save">Save</button>' +
 		'<script>(' + pageScript.toString() + ')();</script></body></html>';
 }
@@ -214,7 +261,9 @@ function send(s) {
 	}
 	Pebble.sendAppMessage({ ORIGIN: s.origin, P: s.P, N: s.N, OFFSET: s.offset, HOURS: s.hours || "auto",
 		MONO: s.mono || "0", LIT: s.lit || DEFAULTS.lit, UNLIT: s.unlit || DEFAULTS.unlit, LINE: s.line || DEFAULTS.line,
-		LABELS: s.labels || DEFAULTS.labels, GRID: s.grid || DEFAULTS.grid, READOUT: s.readout || DEFAULTS.readout, FACE: face, MOD: s.mod || "", SPEED: s.speed || DEFAULTS.speed },
+		LABELS: s.labels || DEFAULTS.labels, GRID: s.grid || DEFAULTS.grid, READOUT: s.readout || DEFAULTS.readout, FACE: face, MOD: s.mod || "", SPEED: s.speed || DEFAULTS.speed,
+		HANDS: s.hands || DEFAULTS.hands, TICKS: s.ticks || DEFAULTS.ticks, SECONDS: s.seconds || DEFAULTS.seconds,
+		HOURCOL: s.hourcol || DEFAULTS.hourcol, MINCOL: s.mincol || DEFAULTS.mincol, SECCOL: s.seccol || DEFAULTS.seccol, TICKCOL: s.tickcol || DEFAULTS.tickcol },
 		function () { console.log("settings sent: face " + (face || "default")); },
 		function (e) { console.log("settings send failed: " + JSON.stringify(e)); });
 }

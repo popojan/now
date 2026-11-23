@@ -35,7 +35,14 @@
       "GRID",
       "LINE",
       "SPEED",
-      "READOUT"
+      "READOUT",
+      "HANDS",
+      "TICKS",
+      "SECONDS",
+      "HOURCOL",
+      "MINCOL",
+      "SECCOL",
+      "TICKCOL"
     ],
     "resources": {
       "media": []

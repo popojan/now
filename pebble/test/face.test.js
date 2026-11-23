@@ -7,7 +7,7 @@ const assert = require('assert');
 const root = path.join(__dirname, '..', '..');
 const src = fs.readFileSync(path.join(__dirname, '..', 'src', 'embeddedjs', 'main.js'), 'utf8');
 const W = new Function(src.split('// --- core (shared with the node tests) ---')[1].split('// --- end core ---')[0] +
-	'; return { clockState, cycleDigits, shownMask, parseConfig, bigStr, str, add, mul, divmod, big };')();
+	'; return { clockState, cycleDigits, shownMask, parseConfig, bigStr, str, add, mul, divmod, big, gridLayout, edgeSegment };')();
 const html = fs.readFileSync(path.join(root, 'web', 'custom.html'), 'utf8');
 const C = new Function(html.split('// --- core (shared with web/custom.test.js) ---')[1].split('// --- end core ---')[0] +
 	'; return { buildOrdering, buildRadix, faceState, faceFromBits, mondrianColors };')();
@@ -92,7 +92,43 @@ assert.throws(() => W.parseConfig({ ...ok, face: "2x2;2.0.0.2.1,1.0.1.1.1;00" })
 assert.strictEqual(W.parseConfig({ ...ok, mod: "30" }).mod, 30);
 assert.deepStrictEqual(W.parseConfig({ ...ok, lit: "FFffFF", unlit: "555555" }).unlit, [85, 85, 85]);
 assert.throws(() => W.parseConfig({ ...ok, lit: "red" }), /rrggbb/);
+assert.throws(() => W.parseConfig({ ...ok, hands: "inside" }), /hands/);
+assert.throws(() => W.parseConfig({ ...ok, ticks: "none" }), /ticks/);
+assert.throws(() => W.parseConfig({ ...ok, seconds: "2" }), /seconds/);
+assert.throws(() => W.parseConfig({ ...ok, seccol: "f00" }), /rrggbb/);
+{
+	const d = W.parseConfig(ok), e = W.parseConfig({ ...ok, hands: "edge", ticks: "minutes", seconds: "0", tickcol: "aaaaaa" });
+	assert.deepStrictEqual([d.hands, d.ticks, d.seconds], ["off", "hours", true]);
+	assert.deepStrictEqual(d.markColors, [[255, 255, 0], [255, 255, 255], [255, 0, 0], [85, 85, 85]]);
+	assert.deepStrictEqual([e.hands, e.ticks, e.seconds, e.markColors[3]], ["edge", "minutes", false, [170, 170, 170]]);
+}
 console.log('settings validation ok');
+
+// Marks in the band: on both displays and several faces, every mark starts outside the cells,
+// ends on screen and points along its angle from the grid centre.
+for (const [W_, H_, round] of [[200, 228, false], [260, 260, true]]) {
+	for (const bits of ['1,2,4,6,9,12,20,30,36', '1,2,4,6,12,15,20', '1,2,4,6,12,16,30,49']) {
+		const face = C.faceFromBits(bits, 1, W_ / H_), geo = W.gridLayout(face, W_, H_, round);
+		const cx = geo.GX + geo.GW / 2, cy = geo.GY + geo.GH / 2;
+		const inCells = (x, y) => x >= geo.GX + geo.g && x < geo.GX + geo.GW - geo.g && y >= geo.GY + geo.g && y < geo.GY + geo.GH - geo.g;
+		const onScreen = (x, y) => round ? (2 * x + 1 - W_) ** 2 + (2 * y + 1 - H_) ** 2 <= W_ * W_ : x >= 0 && x < W_ && y >= 0 && y < H_;
+		for (let deg = 0; deg < 360; deg += 0.5) for (const from of [0, .5]) {
+			const s = W.edgeSegment(geo, W_, H_, round, deg, from);
+			if (!s) continue;
+			assert(!inCells(s[0], s[1]) && !inCells(s[2], s[3]), `${bits} ${deg}° starts in the cells`);
+			assert(onScreen(s[2], s[3]), `${bits} ${deg}° ends off screen`);
+			const a = Math.atan2(s[2] + .5 - cx, -(s[3] + .5 - cy)) * 180 / Math.PI;
+			assert(Math.abs(((a - deg) % 360 + 540) % 360 - 180) < 3, `${bits} ${deg}° points to ${a}°`);
+		}
+	}
+}
+{ // the 10 x 12 face's centre is the 1-cell's top-left corner, half a pixel off the display's
+	const geo = W.gridLayout(C.faceFromBits('1,2,4,6,9,12,20,30,36', 1, 200 / 228), 200, 228, false);
+	const one = geo.cells.find(c => c.wt === 1);
+	assert.deepStrictEqual([geo.GX + geo.GW / 2, geo.GY + geo.GH / 2], [99.5, 113.5]);
+	assert.deepStrictEqual([one.x - geo.g / 2, one.y - geo.g / 2], [99.5, 113.5]);
+}
+console.log('edge marks ok');
 
 // the phone's copy of the tiling (src/pkjs/face.js) gives the faces used above
 const F = require(path.join(__dirname, '..', 'src', 'pkjs', 'face.js'));

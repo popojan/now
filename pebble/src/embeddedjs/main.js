@@ -234,7 +234,8 @@ function parseFace(text) {
 	return { W, H, cells, colors: colors.split("").map(Number) };
 }
 
-const DEFAULTS = { origin: "1970-01-01T00:00:00Z", P: "1", N: "0", offset: "0", hours: "auto", mono: "0", lit: "ff0000", unlit: "ffffff", line: "000000", labels: "lit", grid: "0", face: "", mod: "", speed: "1", readout: "0" };
+const DEFAULTS = { origin: "1970-01-01T00:00:00Z", P: "1", N: "0", offset: "0", hours: "auto", mono: "0", lit: "ff0000", unlit: "ffffff", line: "000000", labels: "lit", grid: "0", face: "", mod: "", speed: "1", readout: "0",
+	hands: "off", ticks: "hours", seconds: "1", hourcol: "ffff00", mincol: "ffffff", seccol: "ff0000", tickcol: "555555" };
 const P_MAX = 900719925474099; // keeps strMod(N, P) exact
 
 // String settings -> config with the face engine; throws on invalid input.
@@ -252,6 +253,9 @@ function parseConfig(s) {
 	if (!["off", "lit", "all"].includes(s.labels || "lit")) throw new Error("labels must be off, lit or all");
 	if (!["1", "2"].includes(s.speed || "1")) throw new Error("speed must be 1 or 2");
 	if (!["0", "1"].includes(s.readout || "0")) throw new Error("readout must be 0 or 1");
+	if (!["off", "edge"].includes(s.hands || "off")) throw new Error("hands must be off or edge");
+	if (!["hours", "minutes"].includes(s.ticks || "hours")) throw new Error("ticks must be hours or minutes");
+	if (!["0", "1"].includes(s.seconds || "1")) throw new Error("seconds must be 0 or 1");
 	const rgb = hex => {
 		if (!/^[0-9a-fA-F]{6}$/.test(hex)) throw new Error("colours are rrggbb");
 		return [0, 2, 4].map(i => parseInt(hex.slice(i, i + 2), 16));
@@ -261,13 +265,52 @@ function parseConfig(s) {
 		hours: s.hours, mono: s.mono === "1", // mono: every cell lit / unlit in one colour
 		lit: rgb(s.lit || DEFAULTS.lit), unlit: rgb(s.unlit || DEFAULTS.unlit), line: rgb(s.line || DEFAULTS.line),
 		labels: s.labels || DEFAULTS.labels, grid: s.grid === "1", // hints: cell weights, unit grid
-		mod, eng, speed: Number(s.speed || "1"), readout: s.readout === "1" // the time in digits, a spoiler
+		mod, eng, speed: Number(s.speed || "1"), readout: s.readout === "1", // the time in digits, a spoiler
+		// hands as marks in the black band around the cells
+		hands: s.hands || "off", ticks: s.ticks || "hours", seconds: (s.seconds || "1") === "1",
+		markColors: [s.hourcol, s.mincol, s.seccol, s.tickcol].map((c, i) => rgb(c || DEFAULTS[["hourcol", "mincol", "seccol", "tickcol"][i]]))
 	};
+}
+
+// Square units, gap g between cells and around the frame, centred with black margins.
+function gridLayout(face, W, H, round) {
+	const g = Math.max(2, Math.round(H / 76));
+	let u = 40;
+	for (; u > 1; u--) {
+		const w = face.W * u + (face.W + 1) * g, h = face.H * u + (face.H + 1) * g;
+		if (round ? w * w + h * h <= W * W : w <= W && h <= H) break;
+	}
+	const GW = face.W * u + (face.W + 1) * g, GH = face.H * u + (face.H + 1) * g;
+	const GX = (W - GW) >> 1, GY = (H - GH) >> 1;
+	const cells = face.cells.map(([w, c, r, cs, rs]) => ({
+		wt: w, cs, rs, x: GX + g + c * (u + g), y: GY + g + r * (u + g), w: cs * u + (cs - 1) * g, h: rs * u + (rs - 1) * g
+	}));
+	return { GX, GY, GW, GH, u, g, cells };
+}
+
+// A mark in the black band at deg clockwise from 12, on the ray from the grid centre: from
+// `from` (share of the band, 0 = next to the cells) to the display edge. The angle ignores the
+// dial's shape, so on a rectangle the ticks spread towards the corners. [x0, y0, x1, y1] or null.
+function edgeSegment(geo, W, H, round, deg, from) {
+	const a = deg * Math.PI / 180, dx = Math.sin(a), dy = -Math.cos(a);
+	const px = geo.GX + geo.GW / 2, py = geo.GY + geo.GH / 2;
+	const along = (lo, hi, p, d) => d > 1e-9 ? (hi - p) / d : d < -1e-9 ? (lo - p) / d : Infinity;
+	const cells = Math.min(along(geo.GX + geo.g, geo.GX + geo.GW - geo.g, px, dx), along(geo.GY + geo.g, geo.GY + geo.GH - geo.g, py, dy));
+	let screen;
+	if (round) {
+		const ox = px - W / 2, oy = py - H / 2, b = ox * dx + oy * dy;
+		screen = -b + Math.sqrt(b * b - (ox * ox + oy * oy - W * W / 4));
+	} else screen = Math.min(along(0, W, px, dx), along(0, H, py, dy));
+	const t0 = cells + 1.5 + from * (screen - cells - 3), t1 = screen - 1.5;
+	if (t1 <= t0) return null;
+	return [px + t0 * dx, py + t0 * dy, px + t1 * dx, py + t1 * dy].map(Math.floor);
 }
 // --- end core ---
 
-const KEYS = ["ORIGIN", "P", "N", "OFFSET", "HOURS", "MONO", "FACE", "MOD", "LIT", "UNLIT", "LABELS", "GRID", "LINE", "SPEED", "READOUT"];
-const NAMES = { ORIGIN: "origin", P: "P", N: "N", OFFSET: "offset", HOURS: "hours", MONO: "mono", LIT: "lit", UNLIT: "unlit", FACE: "face", MOD: "mod", LABELS: "labels", GRID: "grid", LINE: "line", SPEED: "speed", READOUT: "readout" };
+const KEYS = ["ORIGIN", "P", "N", "OFFSET", "HOURS", "MONO", "FACE", "MOD", "LIT", "UNLIT", "LABELS", "GRID", "LINE", "SPEED", "READOUT",
+	"HANDS", "TICKS", "SECONDS", "HOURCOL", "MINCOL", "SECCOL", "TICKCOL"];
+const NAMES = { ORIGIN: "origin", P: "P", N: "N", OFFSET: "offset", HOURS: "hours", MONO: "mono", LIT: "lit", UNLIT: "unlit", FACE: "face", MOD: "mod", LABELS: "labels", GRID: "grid", LINE: "line", SPEED: "speed", READOUT: "readout",
+	HANDS: "hands", TICKS: "ticks", SECONDS: "seconds", HOURCOL: "hourcol", MINCOL: "mincol", SECCOL: "seccol", TICKCOL: "tickcol" };
 
 function loadSettings() {
 	try {
@@ -361,24 +404,13 @@ function drawReadout({ runs }, box, mask) {
 	}
 }
 
-// mono: lit, unlit and line colours; the margins outside the grid stay black like the bezel
-const monoColors = () => [cfg.lit, cfg.unlit, cfg.line].map(c => render.makeColor(...c));
+// mono: lit, unlit and line colours (the margins outside the grid stay black like the bezel),
+// then the hour, minute and second marks and the ticks
+const colors = () => [cfg.lit, cfg.unlit, cfg.line, ...cfg.markColors].map(c => render.makeColor(...c));
 
-// Square units, gap g between cells and around the frame, centred with black margins.
 function layout(face) {
-	const g = Math.max(2, Math.round(H / 76));
-	let u = 40;
-	for (; u > 1; u--) {
-		const w = face.W * u + (face.W + 1) * g, h = face.H * u + (face.H + 1) * g;
-		if (ROUND ? w * w + h * h <= W * W : w <= W && h <= H) break;
-	}
-	const GW = face.W * u + (face.W + 1) * g, GH = face.H * u + (face.H + 1) * g;
-	const GX = (W - GW) >> 1, GY = (H - GH) >> 1;
-	const rects = face.cells.map(([w, c, r, cs, rs], i) => ({
-		color: PALETTE[face.colors[i]], pi: face.colors[i], wt: w, cs, rs,
-		x: GX + g + c * (u + g), y: GY + g + r * (u + g),
-		w: cs * u + (cs - 1) * g, h: rs * u + (rs - 1) * g
-	}));
+	const { GX, GY, GW, GH, u, g, cells } = gridLayout(face, W, H, ROUND);
+	const rects = cells.map((r, i) => ({ ...r, color: PALETTE[face.colors[i]], pi: face.colors[i] }));
 	// readout: "00:00" about half the grid wide; on the round display moved in along the
 	// diagonal until its corners are on screen
 	const tw = glyphRuns("00:00").w, p = Math.max(2, Math.floor(GW / 2 / tw));
@@ -387,9 +419,58 @@ function layout(face) {
 	if (ROUND) while (!(on(rx, ry) && on(rx + tw * p, ry) && on(rx, ry + 5 * p))) { rx++; ry++; }
 	return { GX, GY, GW, GH, rects, u, g, p, rx, ry };
 }
-let geo = layout(cfg.eng.face), [monoLit, monoUnlit, monoLine] = monoColors();
+// Ticks as [x0, y0, x1, y1, width] per tick: every hour, and with ticks=minutes shorter ones between
+function tickTable() {
+	if (cfg.hands !== "edge") return null;
+	const t = new Int16Array(300); // typed: a JS array of 300 numbers is a fifth of the XS heap
+	let n = 0;
+	for (let i = 0; i < 60; i++) {
+		const minor = i % 5 !== 0;
+		if (minor && cfg.ticks !== "minutes") continue;
+		const seg = edgeSegment(geo, W, H, ROUND, i * 6, minor ? .72 : cfg.ticks === "minutes" ? .3 : .5);
+		if (!seg) continue;
+		t.set(seg, n);
+		t[n + 4] = 1;
+		n += 5;
+	}
+	return t.subarray(0, n);
+}
+let geo = layout(cfg.eng.face), ticks = tickTable();
+let [monoLit, monoUnlit, monoLine, hourColor, minColor, secColor, tickColor] = colors();
 
-let digits = null, digitsK = "", lastMask = -1, lastText = "", full = true, mode = 0;
+// The hour, minute and second marks (variant C): [deg, width, colour, segment] each
+function marks(date) {
+	if (cfg.hands !== "edge") return [];
+	const m = date.getMinutes(), ms = [[((date.getHours() % 12) * 60 + m) / 2, 5, hourColor], [m * 6, 3, minColor]];
+	if (cfg.seconds) ms.push([date.getSeconds() * 6, 2, secColor]);
+	for (const k of ms) k.push(edgeSegment(geo, W, H, ROUND, k[0], 0));
+	return ms;
+}
+// the pixels a mark can touch, round line caps included, within the display
+function markBox([, w, , s]) {
+	const x = Math.max(0, Math.min(s[0], s[2]) - w), y = Math.max(0, Math.min(s[1], s[3]) - w);
+	return [x, y, Math.min(W, Math.max(s[0], s[2]) + w + 1) - x, Math.min(H, Math.max(s[1], s[3]) + w + 1) - y];
+}
+
+let digits = null, digitsK = "", lastMask = -1, lastText = "", lastMarks = [], full = true, mode = 0;
+
+// Everything, back to front; Poco clips it to the area begin() was given. The marks run from the
+// band into the cells' edge, so the cells drawn after them cut them off.
+function paint(mask, glyphs, box, ms) {
+	const { GX, GY, GW, GH, rects } = geo;
+	render.fillRectangle(bg, 0, 0, W, H);
+	render.fillRectangle(cfg.mono ? monoLine : frame, GX, GY, GW, GH);
+	if (ticks) for (let i = 0; i < ticks.length; i += 5)
+		render.drawLine(ticks[i], ticks[i + 1], ticks[i + 2], ticks[i + 3], tickColor, ticks[i + 4]);
+	for (const [, w, c, s] of ms) if (s) render.drawLine(s[0], s[1], s[2], s[3], c, w);
+	for (let i = 0; i < rects.length; i++) {
+		const r = rects[i];
+		const on = mask & (1 << i);
+		render.fillRectangle(cfg.mono ? (on ? monoLit : monoUnlit) : on ? r.color : white, r.x, r.y, r.w, r.h);
+		hints(r, on, box);
+	}
+	if (glyphs) drawReadout(glyphs, box, mask);
+}
 
 function draw(date) {
 	const st = clockState(cfg.eng, date.getTime(), cfg, mode, date, watch.hour12);
@@ -398,31 +479,35 @@ function draw(date) {
 		digitsK = st.key;
 	}
 	const mask = shownMask(cfg.eng, st, digits), text = cfg.readout ? readoutText(date) : "";
-	if (!full && mask === lastMask && text === lastText) return;
-	const { GX, GY, GW, GH, rects } = geo, glyphs = text && glyphRuns(text);
+	const ms = marks(date);
+	// areas to redraw: the grid when the cells change, and where a mark left or arrived
+	const areas = [];
+	if (full) areas.push([0, 0, W, H]);
+	else {
+		if (mask !== lastMask || text !== lastText) areas.push([geo.GX, geo.GY, geo.GW, geo.GH]);
+		ms.forEach((k, i) => {
+			const old = lastMarks[i];
+			if (old && old[0] === k[0]) return;
+			if (old && old[3]) areas.push(markBox(old));
+			if (k[3]) areas.push(markBox(k));
+		});
+	}
+	if (!areas.length) return;
+	const glyphs = text && glyphRuns(text);
 	const box = glyphs && { x: geo.rx, y: geo.ry, w: glyphs.w * geo.p, h: 5 * geo.p };
-	if (full) {
-		render.begin();
-		render.fillRectangle(bg, 0, 0, W, H);
-		full = false;
-	} else {
-		render.begin(GX, GY, GW, GH);
+	for (const a of areas) {
+		render.begin(a[0], a[1], a[2], a[3]);
+		paint(mask, glyphs, box, ms);
+		render.end();
 	}
-	render.fillRectangle(cfg.mono ? monoLine : frame, GX, GY, GW, GH);
-	for (let i = 0; i < rects.length; i++) {
-		const r = rects[i];
-		const on = mask & (1 << i);
-		render.fillRectangle(cfg.mono ? (on ? monoLit : monoUnlit) : on ? r.color : white, r.x, r.y, r.w, r.h);
-		hints(r, on, box);
-	}
-	if (glyphs) drawReadout(glyphs, box, mask);
-	render.end();
+	full = false;
 	lastMask = mask;
 	lastText = text;
+	lastMarks = ms;
 }
 
-// Seconds mode needs secondchange, and so do minutes when S > 60 (sub-minute steps);
-// otherwise once a minute is enough (saves battery). At speed 2 a timer adds the half second.
+// Seconds mode needs secondchange, and so do minutes when S > 60 (sub-minute steps) and the
+// second mark; otherwise once a minute is enough (saves battery). At speed 2 a timer adds the half second.
 let half = 0;
 const onTime = e => {
 	draw(e.date);
@@ -434,7 +519,7 @@ function setMode(m) {
 	mode = m;
 	digitsK = "";
 	lastMask = -1;
-	const ev = mode === 0 || (mode === 1 && cfg.eng.S > 60) ? "secondchange" : "minutechange";
+	const ev = mode === 0 || (mode === 1 && cfg.eng.S > 60) || (cfg.hands === "edge" && cfg.seconds) ? "secondchange" : "minutechange";
 	if (ev !== timeEvent) {
 		if (timeEvent) watch.removeEventListener(timeEvent, onTime);
 		timeEvent = ev;
@@ -452,7 +537,7 @@ new Accelerometer({ onTap: nextMode });
 // --- settings from the phone (config page in src/pkjs) ---
 new Message({
 	keys: KEYS,
-	input: 512, // a few short strings and the face; the default takes 2 x 8 KB of app heap
+	input: 768, // a few short strings and the face; the default takes 2 x 8 KB of app heap
 	output: 64,
 	onReadable() {
 		const msg = this.read();
@@ -463,7 +548,9 @@ new Message({
 		try {
 			cfg = parseConfig(s);
 			geo = layout(cfg.eng.face);
-			[monoLit, monoUnlit, monoLine] = monoColors();
+			ticks = tickTable();
+			[monoLit, monoUnlit, monoLine, hourColor, minColor, secColor, tickColor] = colors();
+			lastMarks = [];
 			localStorage.setItem("now", JSON.stringify(s));
 			full = true;
 			setMode(mode); // the face's S decides the minute panel's events
