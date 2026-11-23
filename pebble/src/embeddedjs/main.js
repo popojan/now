@@ -235,7 +235,7 @@ function parseFace(text) {
 }
 
 const DEFAULTS = { origin: "1970-01-01T00:00:00Z", P: "1", N: "0", offset: "0", hours: "auto", mono: "0", lit: "ff0000", unlit: "ffffff", line: "000000", labels: "lit", grid: "0", face: "", mod: "", speed: "1", readout: "0",
-	hands: "off", ticks: "hours", seconds: "1", hourcol: "ffff00", mincol: "ffffff", seccol: "ff0000", tickcol: "555555" };
+	size: "0", hands: "off", ticks: "hours", seconds: "1", hourcol: "ffff00", mincol: "ffffff", seccol: "ff0000", tickcol: "555555" };
 const P_MAX = 900719925474099; // keeps strMod(N, P) exact
 
 // String settings -> config with the face engine; throws on invalid input.
@@ -253,6 +253,7 @@ function parseConfig(s) {
 	if (!["off", "lit", "all"].includes(s.labels || "lit")) throw new Error("labels must be off, lit or all");
 	if (!["1", "2"].includes(s.speed || "1")) throw new Error("speed must be 1 or 2");
 	if (!["0", "1"].includes(s.readout || "0")) throw new Error("readout must be 0 or 1");
+	if (!["0", "1", "2"].includes(s.size || "0")) throw new Error("size must be 0, 1 or 2");
 	if (!["off", "edge"].includes(s.hands || "off")) throw new Error("hands must be off or edge");
 	if (!["hours", "minutes"].includes(s.ticks || "hours")) throw new Error("ticks must be hours or minutes");
 	if (!["0", "1"].includes(s.seconds || "1")) throw new Error("seconds must be 0 or 1");
@@ -266,20 +267,23 @@ function parseConfig(s) {
 		lit: rgb(s.lit || DEFAULTS.lit), unlit: rgb(s.unlit || DEFAULTS.unlit), line: rgb(s.line || DEFAULTS.line),
 		labels: s.labels || DEFAULTS.labels, grid: s.grid === "1", // hints: cell weights, unit grid
 		mod, eng, speed: Number(s.speed || "1"), readout: s.readout === "1", // the time in digits, a spoiler
+		size: Number(s.size || "0"), // units 15/15, 14/15 or 13/15 of the largest that fits
 		// hands as marks in the black band around the cells
 		hands: s.hands || "off", ticks: s.ticks || "hours", seconds: (s.seconds || "1") === "1",
 		markColors: [s.hourcol, s.mincol, s.seccol, s.tickcol].map((c, i) => rgb(c || DEFAULTS[["hourcol", "mincol", "seccol", "tickcol"][i]]))
 	};
 }
 
-// Square units, gap g between cells and around the frame, centred with black margins.
-function gridLayout(face, W, H, round) {
+// Square units, gap g between cells and around the frame, centred with black margins. size 1 or
+// 2 shrinks the unit to 14/15 or 13/15 of the largest that fits, for a wider black border.
+function gridLayout(face, W, H, round, size = 0) {
 	const g = Math.max(2, Math.round(H / 76));
 	let u = 40;
 	for (; u > 1; u--) {
 		const w = face.W * u + (face.W + 1) * g, h = face.H * u + (face.H + 1) * g;
 		if (round ? w * w + h * h <= W * W : w <= W && h <= H) break;
 	}
+	u = Math.max(1, Math.floor(u * (15 - size) / 15));
 	const GW = face.W * u + (face.W + 1) * g, GH = face.H * u + (face.H + 1) * g;
 	const GX = (W - GW) >> 1, GY = (H - GH) >> 1;
 	const cells = face.cells.map(([w, c, r, cs, rs]) => ({
@@ -308,9 +312,9 @@ function edgeSegment(geo, W, H, round, deg, from) {
 // --- end core ---
 
 const KEYS = ["ORIGIN", "P", "N", "OFFSET", "HOURS", "MONO", "FACE", "MOD", "LIT", "UNLIT", "LABELS", "GRID", "LINE", "SPEED", "READOUT",
-	"HANDS", "TICKS", "SECONDS", "HOURCOL", "MINCOL", "SECCOL", "TICKCOL"];
+	"SIZE", "HANDS", "TICKS", "SECONDS", "HOURCOL", "MINCOL", "SECCOL", "TICKCOL"];
 const NAMES = { ORIGIN: "origin", P: "P", N: "N", OFFSET: "offset", HOURS: "hours", MONO: "mono", LIT: "lit", UNLIT: "unlit", FACE: "face", MOD: "mod", LABELS: "labels", GRID: "grid", LINE: "line", SPEED: "speed", READOUT: "readout",
-	HANDS: "hands", TICKS: "ticks", SECONDS: "seconds", HOURCOL: "hourcol", MINCOL: "mincol", SECCOL: "seccol", TICKCOL: "tickcol" };
+	SIZE: "size", HANDS: "hands", TICKS: "ticks", SECONDS: "seconds", HOURCOL: "hourcol", MINCOL: "mincol", SECCOL: "seccol", TICKCOL: "tickcol" };
 
 function loadSettings() {
 	try {
@@ -409,7 +413,7 @@ function drawReadout({ runs }, box, mask) {
 const colors = () => [cfg.lit, cfg.unlit, cfg.line, ...cfg.markColors].map(c => render.makeColor(...c));
 
 function layout(face) {
-	const { GX, GY, GW, GH, u, g, cells } = gridLayout(face, W, H, ROUND);
+	const { GX, GY, GW, GH, u, g, cells } = gridLayout(face, W, H, ROUND, cfg.size);
 	const rects = cells.map((r, i) => ({ ...r, color: PALETTE[face.colors[i]], pi: face.colors[i] }));
 	// readout: "00:00" about half the grid wide; on the round display moved in along the
 	// diagonal until its corners are on screen

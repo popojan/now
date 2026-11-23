@@ -92,6 +92,9 @@ assert.throws(() => W.parseConfig({ ...ok, face: "2x2;2.0.0.2.1,1.0.1.1.1;00" })
 assert.strictEqual(W.parseConfig({ ...ok, mod: "30" }).mod, 30);
 assert.deepStrictEqual(W.parseConfig({ ...ok, lit: "FFffFF", unlit: "555555" }).unlit, [85, 85, 85]);
 assert.throws(() => W.parseConfig({ ...ok, lit: "red" }), /rrggbb/);
+assert.throws(() => W.parseConfig({ ...ok, size: "3" }), /size/);
+assert.strictEqual(W.parseConfig({ ...ok, size: "2" }).size, 2);
+assert.strictEqual(W.parseConfig(ok).size, 0);
 assert.throws(() => W.parseConfig({ ...ok, hands: "inside" }), /hands/);
 assert.throws(() => W.parseConfig({ ...ok, ticks: "none" }), /ticks/);
 assert.throws(() => W.parseConfig({ ...ok, seconds: "2" }), /seconds/);
@@ -107,8 +110,8 @@ console.log('settings validation ok');
 // Marks in the band: on both displays and several faces, every mark starts outside the cells,
 // ends on screen and points along its angle from the grid centre.
 for (const [W_, H_, round] of [[200, 228, false], [260, 260, true]]) {
-	for (const bits of ['1,2,4,6,9,12,20,30,36', '1,2,4,6,12,15,20', '1,2,4,6,12,16,30,49']) {
-		const face = C.faceFromBits(bits, 1, W_ / H_), geo = W.gridLayout(face, W_, H_, round);
+	for (const bits of ['1,2,4,6,9,12,20,30,36', '1,2,4,6,12,15,20', '1,2,4,6,12,16,30,49']) for (const size of [0, 1, 2]) {
+		const face = C.faceFromBits(bits, 1, W_ / H_), geo = W.gridLayout(face, W_, H_, round, size);
 		const cx = geo.GX + geo.GW / 2, cy = geo.GY + geo.GH / 2;
 		const inCells = (x, y) => x >= geo.GX + geo.g && x < geo.GX + geo.GW - geo.g && y >= geo.GY + geo.g && y < geo.GY + geo.GH - geo.g;
 		const onScreen = (x, y) => round ? (2 * x + 1 - W_) ** 2 + (2 * y + 1 - H_) ** 2 <= W_ * W_ : x >= 0 && x < W_ && y >= 0 && y < H_;
@@ -127,6 +130,12 @@ for (const [W_, H_, round] of [[200, 228, false], [260, 260, true]]) {
 	const one = geo.cells.find(c => c.wt === 1);
 	assert.deepStrictEqual([geo.GX + geo.GW / 2, geo.GY + geo.GH / 2], [99.5, 113.5]);
 	assert.deepStrictEqual([one.x - geo.g / 2, one.y - geo.g / 2], [99.5, 113.5]);
+}
+// size: units 15/15, 14/15 and 13/15 of the largest that fits
+for (const [bits, W_, H_, round, units] of [['1,2,4,6,9,12,20,30,36', 200, 228, false, [15, 14, 13]], ['1,2,4,6,12,15,20', 200, 228, false, [19, 17, 16]],
+	['1,2,4,6,9,12,20,30,36', 260, 260, true, [13, 12, 11]]]) {
+	const face = C.faceFromBits(bits, 1, W_ / H_);
+	assert.deepStrictEqual([0, 1, 2].map(size => W.gridLayout(face, W_, H_, round, size).u), units, bits);
 }
 console.log('edge marks ok');
 

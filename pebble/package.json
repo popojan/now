@@ -36,6 +36,7 @@
       "LINE",
       "SPEED",
       "READOUT",
+      "SIZE",
       "HANDS",
       "TICKS",
       "SECONDS",

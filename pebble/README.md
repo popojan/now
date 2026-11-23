@@ -31,6 +31,9 @@ faces follow `web/custom.html` (`bits=`, `mod=`).
 - `readout`, off by default as a spoiler: the time as HH:MM (the watch's 12/24h style) in a blocky
   3×5 pixel font at the grid's top left, black on light cells and white on dark ones, so it inverts
   where it crosses a lit cell. The seconds are the face itself
+- `size`: the grid as large as the display allows (default), or its unit at 14/15 or 13/15 of
+  that for a wider black border (on Time 2 the 120 face goes 15 → 14 → 13 px, the last as on
+  Round 2), e.g. for the ticks
 - `hands`, off by default: `edge` shows the hour (yellow), minute (white) and, with `seconds`,
   second (red) as marks in the black band around the grid, where the hands would point from the
   grid's centre (no diagonals cross the grid). The angle ignores the dial's shape (6° a minute), so
@@ -43,7 +46,7 @@ faces follow `web/custom.html` (`bits=`, `mod=`).
   the lit shapes. Presets fill the three colours, which stay editable: red on white (like `mono=1`
   on the web, the default), white on Mondrian black, ink on paper, silhouette, blueprint
 - `face`, `mod`, `origin`, `offset`, `P`, `N`, `hours`, `mono`, `lit`, `unlit`, `line`, `labels`, `grid`, `readout`,
-  `hands`, `ticks`, `seconds` and the mark colours are set from the phone, see [Settings](#settings)
+  `size`, `hands`, `ticks`, `seconds` and the mark colours are set from the phone, see [Settings](#settings)
 
 ## Settings
 
