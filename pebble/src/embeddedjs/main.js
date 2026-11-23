@@ -293,19 +293,19 @@ function gridLayout(face, W, H, round, size = 0) {
 }
 
 // A mark in the black band at deg clockwise from 12, on the ray from the grid centre: from
-// `from` (share of the band, 0 = next to the cells) to the display edge. The angle ignores the
+// `from` (share of the band, 0 = next to the grid's outer frame) to the display edge. The angle ignores the
 // dial's shape, so on a rectangle the ticks spread towards the corners. [x0, y0, x1, y1] or null.
 function edgeSegment(geo, W, H, round, deg, from) {
 	const a = deg * Math.PI / 180, dx = Math.sin(a), dy = -Math.cos(a);
 	const px = geo.GX + geo.GW / 2, py = geo.GY + geo.GH / 2;
 	const along = (lo, hi, p, d) => d > 1e-9 ? (hi - p) / d : d < -1e-9 ? (lo - p) / d : Infinity;
-	const cells = Math.min(along(geo.GX + geo.g, geo.GX + geo.GW - geo.g, px, dx), along(geo.GY + geo.g, geo.GY + geo.GH - geo.g, py, dy));
+	const grid = Math.min(along(geo.GX, geo.GX + geo.GW, px, dx), along(geo.GY, geo.GY + geo.GH, py, dy));
 	let screen;
 	if (round) {
 		const ox = px - W / 2, oy = py - H / 2, b = ox * dx + oy * dy;
 		screen = -b + Math.sqrt(b * b - (ox * ox + oy * oy - W * W / 4));
 	} else screen = Math.min(along(0, W, px, dx), along(0, H, py, dy));
-	const t0 = cells + 1.5 + from * (screen - cells - 3), t1 = screen - 1.5;
+	const t0 = grid + 1.5 + from * (screen - grid - 3), t1 = screen - 1.5;
 	if (t1 <= t0) return null;
 	return [px + t0 * dx, py + t0 * dy, px + t1 * dx, py + t1 * dy].map(Math.floor);
 }
@@ -458,15 +458,15 @@ function markBox([, w, , s]) {
 
 let digits = null, digitsK = "", lastMask = -1, lastText = "", lastMarks = [], full = true, mode = 0;
 
-// Everything, back to front; Poco clips it to the area begin() was given. The marks run from the
-// band into the cells' edge, so the cells drawn after them cut them off.
+// Everything, back to front; Poco clips it to the area begin() was given. The round line caps
+// reach past a mark's start, so the grid drawn after them cuts them off at the frame.
 function paint(mask, glyphs, box, ms) {
 	const { GX, GY, GW, GH, rects } = geo;
 	render.fillRectangle(bg, 0, 0, W, H);
-	render.fillRectangle(cfg.mono ? monoLine : frame, GX, GY, GW, GH);
 	if (ticks) for (let i = 0; i < ticks.length; i += 5)
 		render.drawLine(ticks[i], ticks[i + 1], ticks[i + 2], ticks[i + 3], tickColor, ticks[i + 4]);
 	for (const [, w, c, s] of ms) if (s) render.drawLine(s[0], s[1], s[2], s[3], c, w);
+	render.fillRectangle(cfg.mono ? monoLine : frame, GX, GY, GW, GH);
 	for (let i = 0; i < rects.length; i++) {
 		const r = rects[i];
 		const on = mask & (1 << i);

@@ -107,18 +107,18 @@ assert.throws(() => W.parseConfig({ ...ok, seccol: "f00" }), /rrggbb/);
 }
 console.log('settings validation ok');
 
-// Marks in the band: on both displays and several faces, every mark starts outside the cells,
-// ends on screen and points along its angle from the grid centre.
+// Marks in the band: on both displays and several faces, every mark starts outside the grid
+// (outer frame included), ends on screen and points along its angle from the grid centre.
 for (const [W_, H_, round] of [[200, 228, false], [260, 260, true]]) {
 	for (const bits of ['1,2,4,6,9,12,20,30,36', '1,2,4,6,12,15,20', '1,2,4,6,12,16,30,49']) for (const size of [0, 1, 2]) {
 		const face = C.faceFromBits(bits, 1, W_ / H_), geo = W.gridLayout(face, W_, H_, round, size);
 		const cx = geo.GX + geo.GW / 2, cy = geo.GY + geo.GH / 2;
-		const inCells = (x, y) => x >= geo.GX + geo.g && x < geo.GX + geo.GW - geo.g && y >= geo.GY + geo.g && y < geo.GY + geo.GH - geo.g;
+		const inGrid = (x, y) => x >= geo.GX && x < geo.GX + geo.GW && y >= geo.GY && y < geo.GY + geo.GH;
 		const onScreen = (x, y) => round ? (2 * x + 1 - W_) ** 2 + (2 * y + 1 - H_) ** 2 <= W_ * W_ : x >= 0 && x < W_ && y >= 0 && y < H_;
 		for (let deg = 0; deg < 360; deg += 0.5) for (const from of [0, .5]) {
 			const s = W.edgeSegment(geo, W_, H_, round, deg, from);
 			if (!s) continue;
-			assert(!inCells(s[0], s[1]) && !inCells(s[2], s[3]), `${bits} ${deg}° starts in the cells`);
+			assert(!inGrid(s[0], s[1]) && !inGrid(s[2], s[3]), `${bits} ${deg}° starts in the grid`);
 			assert(onScreen(s[2], s[3]), `${bits} ${deg}° ends off screen`);
 			const a = Math.atan2(s[2] + .5 - cx, -(s[3] + .5 - cy)) * 180 / Math.PI;
 			assert(Math.abs(((a - deg) % 360 + 540) % 360 - 180) < 3, `${bits} ${deg}° points to ${a}°`);

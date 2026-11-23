@@ -35,7 +35,7 @@ faces follow `web/custom.html` (`bits=`, `mod=`).
   that for a wider black border (on Time 2 the 120 face goes 15 → 14 → 13 px, the last as on
   Round 2), e.g. for the ticks
 - `hands`, off by default: `edge` shows the hour (yellow), minute (white) and, with `seconds`,
-  second (red) as marks in the black band around the grid, where the hands would point from the
+  second (red) as marks in the black band outside the grid's frame, where the hands would point from the
   grid's centre (no diagonals cross the grid). The angle ignores the dial's shape (6° a minute), so
   on a rectangle the marks and ticks spread towards the corners. `ticks` puts them at the `hours`
   or also at the `minutes`. The colours (`hourcol`, `mincol`, `seccol`, `tickcol`) are among the 64
