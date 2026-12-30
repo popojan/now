@@ -92,7 +92,7 @@ def fit_timeline(readings, rate_hints=(0.5, 1.0, 2.0, 4.0), wide=False):
     Find phase and rate so that frame n shows second floor(phase + rate * n) mod 60.
 
     rate_hints: likely clock seconds per frame; searched to within 3%.
-    wide: if no hint fits, scan all rates up to 1.2 s per frame.
+    wide: if no hint fits, scan all rates up to 3 s per frame.
     Returns Timeline or None when no frame is usable.
     """
     readings = np.asarray(readings, dtype=float).reshape(-1, 7)
@@ -119,8 +119,8 @@ def fit_timeline(readings, rate_hints=(0.5, 1.0, 2.0, 4.0), wide=False):
     found = min(best_of(np.arange(h * 0.97, h * 1.03, 0.25 / (hi - lo)), lo, hi)
                 for h in rate_hints for lo, hi in windows(int(90 / h)))
     if wide and found[0] > 0.6:
-        found = min([found] + [best_of(np.arange(0.01, 1.2, 0.25 / (hi - lo)), lo, hi)
-                               for lo, hi in windows(150)])
+        found = min([found] + [best_of(np.arange(0.01, 3.0, 0.25 / (hi - lo)), lo, hi)
+                               for lo, hi in windows(120)])
     # The longer the window, the finer the rate: widen it until it holds the clip
     _, rate, phase, lo, hi = found
     step = 0.25 / (hi - lo)
@@ -131,27 +131,37 @@ def fit_timeline(readings, rate_hints=(0.5, 1.0, 2.0, 4.0), wide=False):
         _, rate, phase, _, _ = best_of(rate + np.arange(-2 * step, 2 * step, finer), lo, hi)
         step = finer
 
-    # Refine on every frame; many settings tie, so take the middle of the ties
+    # Refine on every frame. All settings that fit equally well form one patch; at
+    # one frame per second it is wide, so aim for its middle, away from the ticks
     x = usable.astype(float)
+    middle = (x[0] + x[-1]) / 2
     row = np.arange(len(x))
-    rates = rate + np.arange(-4, 5) * step / 4
-    phases = phase + np.arange(-10, 14) * 0.05
-    total = np.array([[costs[row, np.floor(p + r * x).astype(int) % 60].sum()
+    rates = rate + np.linspace(-1.5, 1.5, 21) / max(8, last - first)
+    phases = phase + rate * middle + np.arange(-10, 11) * 0.1
+    total = np.array([[costs[row, np.floor(p + r * (x - middle)).astype(int) % 60].sum()
                        for p in phases] for r in rates])
-    ties = np.argwhere(total <= total.min() + 1e-6).mean(0)
-    rate = float(np.interp(ties[0], np.arange(len(rates)), rates))
-    phase = float(np.interp(ties[1], np.arange(len(phases)), phases))
-    per_frame = _frame_costs(costs, phase + rate * x)[0]
+    ties = np.argwhere(total <= total.min() + 1e-6)
+    r, p = ties[np.argmin(np.abs(ties - ties.mean(0)).sum(1))]
+    rate = float(rates[r])
+    phase = float(phases[p] - rate * middle)
+    per_frame, _, _ = _frame_costs(costs, phase + rate * x)
     return Timeline(phase % 60, rate, float((per_frame < 0.5).mean()), float(per_frame.mean()))
 
 
 def _frame_costs(costs, u, slack=0.3):
-    """Cost and clock second per frame; near a tick the frame may show either side."""
+    """
+    Cost, clock second and doubt per frame; near a tick it may show either side.
+    """
     row = np.arange(len(u))
     early, late = np.floor(u - slack).astype(int), np.floor(u + slack).astype(int)
     a, b = costs[row, early % 60], costs[row, late % 60]
     second = np.where(a < b, early, np.where(b < a, late, np.floor(u).astype(int)))
-    return np.minimum(a, b), second
+    cost = np.minimum(a, b)
+    # A perfect reading of the second next door is a late or early frame, not a misread
+    # one. A misread cell 1 looks the same, so such a frame proves nothing.
+    before, after = np.floor(u - 0.6).astype(int), np.floor(u + 0.6).astype(int)
+    next_door = np.minimum(costs[row, before % 60], costs[row, after % 60])
+    return cost, second, (cost >= 0.75) & (next_door < 0.25)
 
 
 def collect_evidence(readings, timeline):
@@ -160,10 +170,10 @@ def collect_evidence(readings, timeline):
     counts from the one on display at frame 0. Seconds not read are absent.
     """
     readings = np.asarray(readings, dtype=float).reshape(-1, 7)
-    cost, second = _frame_costs(second_costs(option_costs(readings)),
-                                timeline.phase + timeline.rate * np.arange(len(readings)))
+    _, second, doubtful = _frame_costs(second_costs(option_costs(readings)),
+                                       timeline.phase + timeline.rate * np.arange(len(readings)))
     sums, counts = {}, {}
-    for n in np.flatnonzero(np.abs(readings).sum(1) >= 3):
+    for n in np.flatnonzero((np.abs(readings).sum(1) >= 3) & ~doubtful):
         key = int(second[n])
         if key < 0:
             continue

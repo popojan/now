@@ -112,6 +112,8 @@ CASES = {
     'covered at first': (ORIGIN, 1, [], dict(seconds=70, covered=range(0, 3))),
     'real time': (ORIGIN, 1, [], dict(fps=10, playback=10)),
     'slow time-lapse': (ORIGIN, 1, [], dict(fps=1, seconds=130)),
+    'a frame per second': (ORIGIN, 1, [], dict(fps=1)),
+    'a frame per 1.4 seconds': ('Not enough data', None, [], dict(fps=0.7, seconds=130)),
     'second 0 empty': ("0970-08-31 00:00:00", 1, [], dict(minute=MINUTE + YEARS_1000)),
     'two minutes from 10': (ORIGIN, 1, [], dict(start=10, seconds=130)),
     'two minutes from 40': (ORIGIN, 1, [], dict(start=40, seconds=130)),

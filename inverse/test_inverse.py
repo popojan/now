@@ -87,6 +87,25 @@ class TestDecoder(unittest.TestCase):
             with self.subTest(fps=fps):
                 self.check(29457295, start=17, seconds=62, fps=fps)
 
+    def test_sped_up_to_a_frame_per_second(self):
+        for rate in (0.8, 1.0):
+            for start in (0, 22, 47):
+                with self.subTest(rate=rate, start=start):
+                    self.check(29457295, start=start, seconds=62, fps=1 / rate)
+
+    def test_frames_on_the_ticks_never_mislead(self):
+        """At a frame per second, jitter repeats some seconds and skips others."""
+        rng = random.Random(5)
+        for _ in range(25):
+            k = rng.randrange(PERIOD)
+            readings = []
+            for n in range(70):
+                minute, second = divmod(int(30 + n + rng.uniform(-0.45, 0.45)), 60)
+                readings.append(cells_to_reading(get_all_cells_for_minute(k + minute)[second]))
+            result = decode(readings)
+            if result.status == 'ok':
+                self.assertEqual(result.k, k)
+
     def test_several_minutes(self):
         for start in (0, 10, 40):
             for P in (1, 7, 8191, 999999999989):
