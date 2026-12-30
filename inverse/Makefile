@@ -1,6 +1,6 @@
 # Clock Inverse Analyzer
 
-.PHONY: test test-unit test-video clean exe venv
+.PHONY: test test-unit test-rendered test-video vectors clean exe venv
 
 # Create virtual environment
 venv:
@@ -8,11 +8,19 @@ venv:
 	./venv/bin/pip install -r requirements.txt
 
 # Run all tests
-test: test-unit test-video
+test: test-unit test-rendered test-video
 
 # Run unit tests (fast, no video processing)
 test-unit:
-	python3 test_inverse.py
+	./venv/bin/python -m unittest test_inverse
+
+# Run the analyzer on rendered videos: tilt, glare, dark pages, short clips...
+test-rendered:
+	./venv/bin/python -m unittest test_video
+
+# Regenerate the test vectors from the web page (requires node)
+vectors:
+	node tools/make_vectors.js > vectors.json
 
 # Run video integration tests (requires test videos)
 test-video:
@@ -28,4 +36,4 @@ exe:
 	@echo "Executable created: dist/clock_inverse"
 
 clean:
-	rm -rf __pycache__ *.pyc build dist *.spec
+	rm -rf __pycache__ *.pyc build dist clock_inverse.spec

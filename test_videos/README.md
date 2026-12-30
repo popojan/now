@@ -2,13 +2,9 @@
 
 ## Supported Format
 
-Currently supported: **iPhone Time-lapse videos**
+These recordings are **iPhone time-lapse videos**.
 
-The analyzer is designed to be FPS-independent. iPhone time-lapse videos vary in compression ratio based on recording duration:
-- Short recordings: ~30fps playback (less compression)
-- Longer recordings: Lower fps playback (more compression)
-
-The analyzer detects the actual clock seconds by summing visible cell values (cells shown at second S always sum to S), making it robust to varying frame rates.
+Real-time video works too. The analyzer measures how much clock time passes per frame from the cells themselves (cells shown at second S always sum to S), so neither the frame rate nor the time-lapse ratio needs to be known.
 
 ## Clock Origin History
 
@@ -59,7 +55,7 @@ Videos recorded before this change will show the local time origin when analyzed
 - **Clock Origin**: 2000-01-01 00:00:00 UTC (Y2K)
 - **Expected k**: 13,679,847 minutes
 - **Expected Result**: 60/60 seconds matched
-- **Notes**: Stress test - requires Hough-based corner tracking
+- **Notes**: Stress test - requires tracking the grid from frame to frame
 
 ### IMG_6743.MOV (Red Monochrome - UTC Origin)
 - **Characteristics**: Monochrome red color scheme (filled=red, empty=white)
@@ -106,6 +102,12 @@ Videos recorded before this change will show the local time origin when analyzed
 - **Expected Result**: 60/60 seconds matched
 - **Notes**: First test from Wallpaper Engine; validates the modernized wallpaper with signature support.
 
+### IMG_7062.MOV (Standard Clock, March 2026)
+- **Recorded**: 2026-03-17 20:50:21 CET
+- **Clock Origin**: 1970-01-01 00:00:00 UTC (Unix epoch)
+- **Expected k**: 29,562,951 minutes
+- **Expected Result**: 60/60 seconds matched
+
 ## Running Tests
 
 ```bash
@@ -121,29 +123,14 @@ python main.py ../test_videos/IMG_6703.MOV -v
 
 ## Timestamp Correction
 
-The analyzer uses the detected clock second (from cell sum) to correct video metadata timestamps that may be off by a few seconds. When a correction is applied, it's reported in milliseconds:
+Origins sit on whole minutes, so the clock second read from the video corrects a timestamp that is off by less than 30 seconds:
 
 ```
-Timestamp corrected by +1000ms (detected second: 54)
+Video timestamp corrected by +1420ms
 ```
-
-The correction includes:
-- Whole seconds adjustment to match detected second (±30s tolerance)
-- Sub-second zeroing to snap to exact second boundary
-
-This allows accurate origin detection even when video metadata has timing errors.
 
 ## Validation Criteria
 
-A successful detection must:
-1. Match 60/60 or at least 54/60 (90%) seconds
-2. Compute the correct clock origin (matches expected for each video)
-3. Handle both axis-aligned and tilted video orientations
+A run passes when k, the origin, P and N all match the values above.
 
-## Detection Approaches
-
-The analyzer uses a hybrid approach:
-1. **Simple approach**: Per-frame contour detection (fast, works for quality axis-aligned videos)
-2. **Hough approach**: Hough line-based corner refinement with per-frame tracking (handles tilted/moving videos)
-
-The analyzer tries the simple approach first, and falls back to Hough if needed.
+Settings these recordings do not cover (rotation, dark pages, glare, real-time video, clips that are too short) are rendered and checked by `inverse/test_video.py`.
