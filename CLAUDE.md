@@ -23,18 +23,20 @@ The `inverse/` directory contains a video analyzer that determines when the cloc
 
 ### Key Files
 
-- **clock_inverse.py**: Core algorithm with `perm()` (forward) and `inverse_perm()` (reverse) functions
-- **video_analyzer.py**: Video processing with OpenCV - cell detection, perspective correction, corner tracking
+- **clock_inverse.py**: Clock tables, `perm()` (forward) and `inverse_perm()` (reverse)
+- **decoder.py**: Cell readings to k and P - timeline fit, error correction, exact search
+- **video_analyzer.py**: Video processing with OpenCV - finding the grid, tracking, reading cells
 - **main.py**: CLI entry point
 - **metadata.py**: Video timestamp extraction
+- **vectors.json**: What the web page shows for given k; regenerate with `make vectors`
 
 ### Key Concepts
 
-- **Sum-based second detection**: Cells shown at second S always sum to S (`cells_to_second(cells) = sum(cells) % 60`)
+- **Sum-based second detection**: Cells shown at second S always sum to S
+- **Unknown stays unknown**: Unread cells and seconds are never guessed; an open answer is an error, not an origin
 - **Cell areas**: 1, 2, 4, 6, 12, 15, 20 (sum = 60)
 - **Grid structure**: 6 columns × 10 rows with black grid lines
-- **Perspective correction**: Warp detected quadrilateral to standard rectangle
-- **Per-frame corner tracking**: For videos with camera motion
+- **Grid lines**: The clock is found and tracked by the dark lines between cells, not by outline or colours
 
 ### Running the Video Analyzer
 
@@ -61,7 +63,7 @@ python3 -m http.server 8000 --directory web
 cd inverse
 source venv/bin/activate
 pip install -r requirements.txt  # if needed
-python main.py <video_path> [--verbose] [--tolerance N]
+python main.py <video_path> [--verbose] [-P period]
 ```
 
 ## Testing
@@ -71,7 +73,7 @@ python main.py <video_path> [--verbose] [--tolerance N]
 ```bash
 cd inverse
 source venv/bin/activate
-python -m unittest test_inverse -v
+python -m unittest test_inverse test_video -v
 ```
 
 ### Video Integration Tests
@@ -81,10 +83,7 @@ Test all videos in `test_videos/` directory:
 ```bash
 cd inverse
 source venv/bin/activate
-for video in ../test_videos/*.MOV; do
-  echo "=== $(basename "$video") ==="
-  python main.py "$video" 2>&1 | grep -A1 "Clock origin"
-done
+./run_all_tests.sh
 ```
 
 See `test_videos/README.md` for expected origins and video characteristics.

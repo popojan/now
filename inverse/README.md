@@ -17,53 +17,55 @@ pip install -r requirements.txt
 python main.py video.MOV
 ```
 
+Record at least one full minute with the clock in clear view; two minutes if it may carry a signature (P, N). Time-lapse and real-time video both work.
+
 Options:
-- `--timestamp "YYYY-MM-DD HH:MM:SS"` - Override video timestamp
-- `--tolerance N` - Color detection tolerance (default: 80)
+- `--timestamp "YYYY-MM-DD HH:MM:SS"` - When the video starts, if the file does not say. Local time, unless it ends in `Z` or an offset such as `+0200`
+- `-P`, `-N` - Signature period and value, if known
 - `--verbose` - Show detailed output
-- `--visualize` - Generate debug video
+- `--visualize` - Write a debug video with the tracked grid and the cells as read
+
+The exit code is 1, and no origin is printed, when the recording does not settle the answer: seconds never seen, no clock found, or a signature too short to measure.
 
 ## Example Output
 
 ```
-Video timestamp: 2026-01-03 11:55:00 (from exiftool)
+Video timestamp: 2026-01-03 11:55:00 (from ffprobe)
 
 Analyzing video...
-Extracted 60 seconds of cell observations
-
-Searching for valid clock state...
 Found valid state! (60/60 seconds matched)
   Video started at second: 0
   Minute identifier (k): 29457295
-
-==================================================
-RESULT
-==================================================
-
-Elapsed time since clock started:
-  1,767,437,700 seconds
-  (29,457,295 minutes, 20,456.5 days, 56.0 years)
-
+  ...
 Clock origin (UTC):
   1970-01-01 00:00:00
 
-Note: The clock period is 46,221,064,723,759,104 minutes
-      (>88 billion years)
+Signature:
+  P: 1
+  N: 0
+  (none assumed; it takes about two minutes of video to measure one)
 ```
 
-## How Inversion Works
+## How It Works
 
-1. **Video Analysis**: Extract frames and detect which cells are visible each second
-2. **Rotation Search**: Try all 60 possible starting seconds to align observations
-3. **Bit Extraction**: Reconstruct the minute identifier (k) from observed patterns
-4. **Origin Calculation**: Subtract k minutes from video timestamp
+1. **Find the grid** (`video_analyzer.py`): by the dark lines between the cells, at any rotation, then follow it from frame to frame. Frames are streamed, so memory stays flat.
+2. **Read the cells**: each cell is compared only with its own two colours over time. A cell that never changes, or shows a colour that is neither, is unknown.
+3. **Place the frames in time** (`decoder.py`): cells shown at second S sum to S, which fixes the starting second and the clock time per frame.
+4. **Correct errors**: two combinations for the same second differ in at least 3 cells, so one misread cell is always repaired.
+5. **Solve for k and P**: an exact search digit by digit, carries included, over all minutes seen. It keeps the runner-up: if that is as good, the answer is reported as open.
+6. **Origin** (`main.py`): video timestamp minus k minutes, or (k - N) / P with a signature.
 
-## Detection Features
+One minute shows a single k, so it cannot tell a signature from a long-running clock. P = 1 is then assumed, unless the clock would be over 12,000 years old.
 
-- **Hybrid detection**: Simple edge-based detection for quality videos, Hough-based corner tracking for tilted/moving videos
-- **Color-independent**: Works with any color scheme (standard colors, monochrome red, etc.)
-- **Sum-based seconds**: Cells shown at second S always sum to S, making detection FPS-independent
-- **Error correction**: Can fix single-cell detection errors using valid combination lookup
+Only the seconds view can be decoded, not the minute and hour views.
+
+## Tests
+
+```bash
+make test-unit      # maths, decoder, dates; vectors.json comes from the web page (make vectors)
+make test-rendered  # rendered videos: tilt, glare, dark pages, real time, short clips
+make test-video     # the recordings in ../test_videos
+```
 
 ## Dependencies
 
