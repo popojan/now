@@ -8,6 +8,7 @@ Tries multiple methods: ffprobe, exiftool, file system.
 import subprocess
 import os
 import json
+import sys
 from datetime import datetime
 
 
@@ -26,10 +27,9 @@ def parse_datetime(date_str):
 
     # Common formats - try timezone-aware formats first
     formats = [
-        "%Y-%m-%dT%H:%M:%S.%fZ",      # ISO with microseconds and Z
-        "%Y-%m-%dT%H:%M:%SZ",          # ISO with Z
-        "%Y-%m-%dT%H:%M:%S.%f%z",      # ISO with microseconds and timezone
+        "%Y-%m-%dT%H:%M:%S.%f%z",      # ISO with microseconds and timezone; %z also reads Z
         "%Y-%m-%dT%H:%M:%S%z",         # ISO with timezone
+        "%Y-%m-%d %H:%M:%S%z",         # Common format with timezone
         "%Y:%m:%d %H:%M:%S%z",         # EXIF format with timezone
         "%Y-%m-%dT%H:%M:%S.%f",        # ISO with microseconds (no tz)
         "%Y-%m-%dT%H:%M:%S",           # ISO basic (no tz)
@@ -44,17 +44,11 @@ def parse_datetime(date_str):
             dt = datetime.strptime(date_str, fmt)
             # If naive (no timezone), assume local system timezone
             if dt.tzinfo is None:
-                import sys
-                print(f"Warning: No timezone in metadata, assuming local timezone", file=sys.stderr)
+                print("Warning: no timezone given, assuming local time", file=sys.stderr)
                 dt = dt.astimezone()  # Adds local timezone
             return dt
         except ValueError:
             continue
-
-    # Try removing timezone suffix and parsing
-    for suffix in ["+00:00", "-00:00", "+0000", "-0000"]:
-        if date_str.endswith(suffix):
-            return parse_datetime(date_str[:-len(suffix)])
 
     return None
 
@@ -99,7 +93,7 @@ def get_timestamp_exiftool(video_path):
     """
     try:
         cmd = [
-            "exiftool", "-j",
+            "exiftool", "-j", "-api", "QuickTimeUTC=1",  # QuickTime dates are UTC, unmarked
             "-CreationDate", "-CreateDate", "-DateTimeOriginal", "-MediaCreateDate",
             video_path
         ]
@@ -129,12 +123,12 @@ def get_timestamp_exiftool(video_path):
 
 def get_timestamp_filesystem(video_path):
     """
-    Get file modification time as fallback.
+    Get file modification time as fallback. Usually the end of the recording.
     Returns datetime or None.
     """
     try:
         mtime = os.path.getmtime(video_path)
-        return datetime.fromtimestamp(mtime)
+        return datetime.fromtimestamp(mtime).astimezone()
     except OSError:
         return None
 
@@ -192,8 +186,6 @@ def format_timestamp(dt, include_ms=False):
 
 # For testing
 if __name__ == "__main__":
-    import sys
-
     if len(sys.argv) < 2:
         print("Usage: python metadata.py <video_path>")
         sys.exit(1)
